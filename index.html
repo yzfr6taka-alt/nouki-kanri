@@ -1474,14 +1474,14 @@ async function callAI(prompt,mediaData=null,mediaType=null){
       {type:'text',text:prompt}
     ];
   }else{content=prompt;}
-  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-4-5',max_tokens:2000,messages:[{role:'user',content}]})});
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,messages:[{role:'user',content}]})});
   const data=await res.json();if(data.error)throw new Error(data.error.message);
   let raw='{}';if(data.content&&data.content[0]&&data.content[0].text)raw=data.content[0].text;
   return JSON.parse(raw.replace(/```json\n?|```/g,'').trim());
 }
 
 // ===== テキスト専用AI（JSON以外の応答を返す）=====
-async function callAIText(prompt,mediaData=null,mediaType=null,model='claude-sonnet-4-5'){
+async function callAIText(prompt,mediaData=null,mediaType=null,model='claude-sonnet-5-5'){
   if(!apiKey.trim())throw new Error('APIキーが設定されていません。🔑ボタンから設定してください。');
   let content;
   if(mediaData&&mediaType){
@@ -1493,7 +1493,7 @@ async function callAIText(prompt,mediaData=null,mediaType=null,model='claude-son
       {type:'text',text:prompt}
     ];
   }else{content=prompt;}
-  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:model||'claude-sonnet-4-5',max_tokens:1000,messages:[{role:'user',content}]})});
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:model||'claude-sonnet-5-5',max_tokens:1000,messages:[{role:'user',content}]})});
   const data=await res.json();if(data.error)throw new Error(data.error.message);
   if(data.content&&data.content[0]&&data.content[0].text)return data.content[0].text;
   return '';
@@ -3784,7 +3784,7 @@ if('serviceWorker' in navigator){
   "use strict";
   // 既存識別子を流用: vibe / showToast / saveDB / renderAll / fixVoice / autoResize /
   //   callAIText / getRegisteredCustomers / getRegisteredMachines / normalizeMachineKey
-  var VOICEFIX_MODEL='claude-haiku-4-5-20251001'; // 速度重視（後で差替可）
+  var VOICEFIX_MODEL='claude-haiku-5-5'; // 速度重視（後で差替可）
   var REC=null, busy=false;
 
   function SR(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
