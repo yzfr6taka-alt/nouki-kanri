@@ -1474,10 +1474,17 @@ async function callAI(prompt,mediaData=null,mediaType=null){
       {type:'text',text:prompt}
     ];
   }else{content=prompt;}
-  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,messages:[{role:'user',content}]})});
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:4000,messages:[{role:'user',content}]})});
   const data=await res.json();if(data.error)throw new Error(data.error.message);
-  let raw='{}';if(data.content&&data.content[0]&&data.content[0].text)raw=data.content[0].text;
-  return JSON.parse(raw.replace(/```json\n?|```/g,'').trim());
+  // content 先頭に thinking 等の非textブロックが来ても拾えるよう、全textブロックを連結
+  const txt=(data.content||[]).filter(b=>b&&b.type==='text').map(b=>b.text).join('');
+  if(data.stop_reason==='max_tokens')throw new Error('AIの応答が途中で切れました（max_tokens不足）');
+  if(!txt||!txt.trim())throw new Error('AIの応答が空でした（stop_reason: '+data.stop_reason+'）');
+  // ```json 等の囲みを除去し、最初の { または [ から最後の } または ] までを切り出す（前後に説明文があっても読む）
+  let s=txt.replace(/```json\n?|```/g,'').trim();
+  const a=s.search(/[{\[]/),b=Math.max(s.lastIndexOf('}'),s.lastIndexOf(']'));
+  if(a>=0&&b>a)s=s.slice(a,b+1);
+  try{return JSON.parse(s);}catch(e){throw new Error('AI応答の読み取りに失敗しました: '+s.slice(0,80));}
 }
 
 // ===== テキスト専用AI（JSON以外の応答を返す）=====
@@ -1495,8 +1502,11 @@ async function callAIText(prompt,mediaData=null,mediaType=null,model='claude-son
   }else{content=prompt;}
   const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:model||'claude-sonnet-5-5',max_tokens:1000,messages:[{role:'user',content}]})});
   const data=await res.json();if(data.error)throw new Error(data.error.message);
-  if(data.content&&data.content[0]&&data.content[0].text)return data.content[0].text;
-  return '';
+  // 全textブロックを連結（先頭に thinking 等が来ても拾う）
+  const txt=(data.content||[]).filter(b=>b&&b.type==='text').map(b=>b.text).join('');
+  if(data.stop_reason==='max_tokens')throw new Error('AIの応答が途中で切れました（max_tokens不足）');
+  if(!txt||!txt.trim())throw new Error('AIの応答が空でした（stop_reason: '+data.stop_reason+'）');
+  return txt;
 }
 
 // ===== ファイル→base64 =====
