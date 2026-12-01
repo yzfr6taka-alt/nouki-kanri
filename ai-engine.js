@@ -2,7 +2,7 @@ const https = require('https');
 module.exports = async function aiEngine(logs, scanResult, gitDiff, visualResult) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if(!apiKey){console.warn('⚠️  ANTHROPIC_API_KEY が未設定です');return{fixes:[],summary:'API key not set',error:true};}
-  const body = JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:2000,messages:[{role:'user',content:buildPrompt(logs,scanResult,gitDiff,visualResult)}]});
+  const body = JSON.stringify({model:'claude-haiku-5-5',max_tokens:2000,messages:[{role:'user',content:buildPrompt(logs,scanResult,gitDiff,visualResult)}]});
   return new Promise((resolve)=>{
     const options={hostname:'api.anthropic.com',path:'/v1/messages',method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Length':Buffer.byteLength(body)}};
     const req=https.request(options,(res)=>{let data='';res.on('data',chunk=>data+=chunk);res.on('end',()=>{try{const r=JSON.parse(data);const t=r.content?.[0]?.text||'';const m=t.match(/```json\s*([\s\S]*?)\s*```/)||t.match(/(\{[\s\S]*\})/);if(m)resolve(JSON.parse(m[1]));else resolve({fixes:[],summary:t,rawResponse:true});}catch(e){resolve({fixes:[],summary:'Parse error: '+e.message,error:true});}});});

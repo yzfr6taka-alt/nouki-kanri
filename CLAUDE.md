@@ -220,7 +220,7 @@ GAS URL is user-configured at runtime (not a CI secret).
 
 ### Claude API usage in `ai-engine.js` and `visual-checker.js`
 
-- Model: `claude-haiku-4-5-20251001` (fast, low-cost for automated CI).
+- Model: `claude-haiku-5-5` (fast, low-cost for automated CI).
 - Prompts are in Japanese and must return JSON only — no markdown wrappers.
 - The response parser tries `\`\`\`json...\`\`\`` block first, then bare `{...}` match.
 
