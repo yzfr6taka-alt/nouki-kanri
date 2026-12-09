@@ -714,6 +714,12 @@ body.dark .bc-blue{background:#1b2a44;color:#7eacff;}
 <button onclick="forcePullFromCloud()" style="width:100%;background:linear-gradient(180deg,#9b59b6,#8e44ad);color:#fff;border:none;border-radius:10px;padding:12px;font-size:13px;font-weight:800;cursor:pointer;margin-bottom:16px;">⬇️ クラウドから強制取得（このスマホを上書き）</button>
 <div style="font-size:12px;font-weight:800;color:var(--text);margin-bottom:8px;">🕐 自動バックアップ（最新24時間分）</div>
 <div id="backupList"></div>
+<div style="margin-top:16px;padding:12px;background:#f3f0e8;border-radius:12px;">
+<div style="font-size:11px;font-weight:800;color:#8e6d1f;margin-bottom:6px;">🗄 保管庫（アーカイブ）</div>
+<div style="font-size:11px;color:#555;margin-bottom:8px;">完了して3か月以上たった作業記録を自動で保管庫へ移し、一覧を軽くしています。保管庫のデータは消えません（集計・機械履歴・検索には反映）。種類ごとの件数と、1件ずつ「戻す」ができます。</div>
+<button onclick="openArchiveList()" style="background:#8e6d1f;color:#fff;border:none;border-radius:8px;padding:9px 16px;font-size:12px;font-weight:700;cursor:pointer;width:100%;">🗄 保管庫を開く</button>
+<div id="archiveBox" style="margin-top:10px;"></div>
+</div>
 <div style="margin-top:16px;padding:12px;background:#e8f4fd;border-radius:12px;">
 <div style="font-size:11px;font-weight:800;color:#2980b9;margin-bottom:6px;">🧹 重複データを整理</div>
 <div style="font-size:11px;color:#555;margin-bottom:8px;">同名の顧客を1件に統合し、完全に重複したレコードを削除します（履歴は名前で紐付くため消えません）。</div>
@@ -834,12 +840,15 @@ body.dark .bc-blue{background:#1b2a44;color:#7eacff;}
 const TABS=['ホーム','顧客','修理','実演','部品','製品','見積書','機械','メモ','中古'];
 let currentTab=0;
 const STATUS_COLORS={'修理依頼':'#e74c3c','見積中':'#9b59b6','部品待ち':'#f39c12','修理中':'#e67e22','完了(未請求)':'#3498db','請求済':'#95a5a6','実演予定':'#f39c12','実施済':'#3498db','見積提示中':'#9b59b6','成約':'#27ae60','発注前':'#e74c3c','発注済':'#e67e22','入荷済':'#f39c12','納品済':'#3498db','完了':'#27ae60','請求済み':'#95a5a6','商談中':'#9b59b6','受注':'#e67e22','納品(納車)済':'#3498db','仕入れ':'#e74c3c','整備':'#e67e22','販売準備':'#f39c12','修理キャンセル':'#7f8c8d'};
-let DB={settings:[{id:1,targetSales:10000000,currentSales:0}],customers:[],repairs:[],demos:[],parts:[],products:[],quotes:[],memos:[],machines:[],used:[],lastModified:new Date().toISOString()};
+let DB={settings:[{id:1,targetSales:10000000,currentSales:0}],customers:[],repairs:[],demos:[],parts:[],products:[],quotes:[],memos:[],machines:[],used:[],archive:{repairs:[],products:[],parts:[],demos:[],used:[]},lastModified:new Date().toISOString()};
+// 通常＋保管庫の結合（集計・履歴・検索用）／保管庫在籍判定
+function _allOf(k){var a=Array.isArray(DB[k])?DB[k].slice():[];if(DB.archive&&Array.isArray(DB.archive[k]))a=a.concat(DB.archive[k]);return a;}
+function _isArchived(k,id){return !!(DB.archive&&Array.isArray(DB.archive[k])&&DB.archive[k].some(function(x){return String(x.id)===String(id);}));}
 let apiKey='',gasUrl='',syncTimer=null,isSyncing=false;
 let searchQuery='';let calViewActive=false;let calYear=new Date().getFullYear();let calMonth=new Date().getMonth();
 let dashViewActive=false;let dashYear=new Date().getFullYear();
 function hasAnyData(){return['customers','repairs','demos','parts','products'].some(k=>Array.isArray(DB[k])&&DB[k].length>0);}
-function saveDB(){const now=Date.now(),cur=new Date(DB.lastModified||0).getTime();DB.lastModified=new Date(Math.max(now,cur+1000)).toISOString();try{localStorage.setItem('agri_db',JSON.stringify(DB));}catch(e){}saveEmergencyBackup();scheduleSync();}
+function saveDB(){const now=Date.now(),cur=new Date(DB.lastModified||0).getTime();DB.lastModified=new Date(Math.max(now,cur+1000)).toISOString();try{persistDB();}catch(e){}saveEmergencyBackup();scheduleSync();}
 function saveEmergencyBackup(){if(!hasAnyData())return;try{const sn={data:DB,savedAt:new Date().toISOString()};localStorage.setItem('agri_emergency_backup',JSON.stringify(sn));const hk='agri_backup_'+new Date().toISOString().slice(0,13).replace('T','_');localStorage.setItem(hk,JSON.stringify(sn));const keys=Object.keys(localStorage).filter(k=>k.startsWith('agri_backup_')).sort();if(keys.length>24)keys.slice(0,keys.length-24).forEach(k=>localStorage.removeItem(k));}catch(e){}}
 function loadDB(){try{const d=localStorage.getItem('agri_db');if(d){const p=JSON.parse(d);if(p&&typeof p==='object'){['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(Array.isArray(p[k]))DB[k]=p[k];});if(p.lastModified)DB.lastModified=p.lastModified;}}}catch(e){}try{const k=localStorage.getItem('agri_api_key');if(k)apiKey=k;}catch(e){}try{const g=localStorage.getItem('agri_gas_url');if(g)gasUrl=g;}catch(e){}}
 function showSyncBar(msg,type,autohide=true){const bar=document.getElementById('syncBar');bar.textContent=msg;bar.className='show '+type;if(autohide)setTimeout(()=>{bar.className='';},3500);}
@@ -858,10 +867,10 @@ async function syncToCloud(showResult=false){
       if(st>lt){
         const shd=['customers','repairs','demos','parts','products','quotes','used'].some(k=>sd[k]&&sd[k].length>0);
         const lhd=hasAnyData();
-        if(lhd&&!shd){if(showResult)showSyncBar('⚠️ クラウドが空のためローカルデータを優先','conflict');DB.lastModified=new Date().toISOString();try{localStorage.setItem('agri_db',JSON.stringify(DB));}catch(e){}isSyncing=false;setTimeout(()=>syncToCloud(false),500);return;}
+        if(lhd&&!shd){if(showResult)showSyncBar('⚠️ クラウドが空のためローカルデータを優先','conflict');DB.lastModified=new Date().toISOString();try{persistDB();}catch(e){}isSyncing=false;setTimeout(()=>syncToCloud(false),500);return;}
         if(lhd)saveEmergencyBackup();
-        ['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(sd[k])DB[k]=sd[k];});
-        DB.lastModified=sd.lastModified;try{localStorage.setItem('agri_db',JSON.stringify(DB));}catch(e){}
+        ['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(sd[k])DB[k]=sd[k];});if(sd.archive&&typeof sd.archive==='object')DB.archive=sd.archive;
+        DB.lastModified=sd.lastModified;try{persistDB();}catch(e){}
         renderAll();const t=new Date(DB.lastModified).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});updateSyncLabel('最終同期: '+t);
         if(showResult)showSyncBar('✅ 最新データを受信しました','ok');isSyncing=false;return;
       }
@@ -871,7 +880,7 @@ async function syncToCloud(showResult=false){
     if(!pr.ok)throw new Error('保存エラー: '+pr.status);
     const pt=await pr.text();let result;
     try{result=JSON.parse(pt);}catch(e){const t=pt.trim().toLowerCase();if(t==='success'||t.includes('"success"')||t.includes('ok')){result={status:'ok'};}else{throw new Error('GAS応答が不正: '+pt.slice(0,80));}}
-    if(result.status==='conflict'){['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(result.data[k])DB[k]=result.data[k];});DB.lastModified=result.data.lastModified;try{localStorage.setItem('agri_db',JSON.stringify(DB));}catch(e){}renderAll();if(showResult)showSyncBar('🔄 競合を解決しました','conflict');}
+    if(result.status==='conflict'){['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(result.data[k])DB[k]=result.data[k];});if(result.data.archive&&typeof result.data.archive==='object')DB.archive=result.data.archive;DB.lastModified=result.data.lastModified;try{persistDB();}catch(e){}renderAll();if(showResult)showSyncBar('🔄 競合を解決しました','conflict');}
     else if(result.status==='ok'){const t=new Date(DB.lastModified).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});updateSyncLabel('最終同期: '+t);if(showResult)showSyncBar('✅ 同期完了','ok');}
     else{if(showResult)showSyncBar('⚠️ GAS応答エラー','error');}
   }catch(e){let em=e.message||String(e);if(e.name==='AbortError')em='接続タイムアウト（15秒）';else if(em==='Failed to fetch')em='接続失敗（GASのアクセス権限を確認してください）';if(showResult)showSyncBar('❌ '+em,'error');}
@@ -887,8 +896,8 @@ async function forcePullFromCloud(){
     const sd=JSON.parse(await gr.text());
     if(!sd||sd.empty){showSyncBar('⚠️ クラウドにデータがありません','error');return;}
     if(!['customers','repairs','demos','parts','products'].some(k=>sd[k]&&sd[k].length>0)){showSyncBar('⚠️ クラウドが空です','error');return;}
-    saveEmergencyBackup();['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(sd[k])DB[k]=sd[k];});
-    DB.lastModified=sd.lastModified;try{localStorage.setItem('agri_db',JSON.stringify(DB));}catch(e){}
+    saveEmergencyBackup();['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(sd[k])DB[k]=sd[k];});if(sd.archive&&typeof sd.archive==='object')DB.archive=sd.archive;
+    DB.lastModified=sd.lastModified;try{persistDB();}catch(e){}
     renderAll();updateSyncLabel('最終同期: '+new Date(DB.lastModified).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}));showSyncBar('✅ クラウドから強制取得完了！','ok');
   }catch(e){showSyncBar('❌ '+(e.message||'取得失敗'),'error');}
 }
@@ -911,7 +920,7 @@ function renderBackupList(){
   keys.forEach(k=>{try{const b=JSON.parse(localStorage.getItem(k));const d=b.data||b;const sa=b.savedAt||d.lastModified||'不明';const r=d.repairs?.length||0,p=d.products?.length||0,cu=d.customers?.length||0;if(!r&&!p&&!cu)return;const label=k==='agri_emergency_backup'?'🔴 最新緊急バックアップ':'🕐 '+k.replace('agri_backup_','').replace('_',' ')+'時';const ke=k.replace(/'/g,"\\'");html+=`<div class="card" style="margin-bottom:8px;border-left:4px solid ${k==='agri_emergency_backup'?'#e74c3c':'#3498db'};"><div style="font-weight:bold;font-size:13px;">${label}</div><div style="font-size:11px;color:var(--text-sub);margin:4px 0;">保存: ${new Date(sa).toLocaleString('ja-JP')}</div><div style="font-size:11px;color:var(--text-sub);">修理 ${r}件 / 製品 ${p}件 / 顧客 ${cu}件</div><button onclick="restoreBackup('${ke}')" style="margin-top:8px;background:#e67e22;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:12px;font-weight:700;cursor:pointer;width:100%;">⬆️ このバックアップに復元</button></div>`;}catch(e){}});
   c.innerHTML=html||'<div style="text-align:center;color:var(--text-sub);padding:20px;font-size:12px;">有効なバックアップなし</div>';
 }
-function restoreBackup(key){if(!confirm('このバックアップに復元しますか？\n現在のデータは上書きされます。'))return;try{const b=JSON.parse(localStorage.getItem(key));const d=b.data||b;['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(Array.isArray(d[k]))DB[k]=d[k];});if(d.lastModified)DB.lastModified=d.lastModified;try{localStorage.setItem('agri_db',JSON.stringify(DB));}catch(e){}saveEmergencyBackup();renderAll();closeBackupModal();showSyncBar('✅ バックアップから復元しました','ok');}catch(e){alert('復元エラー: '+e.message);}}
+function restoreBackup(key){if(!confirm('このバックアップに復元しますか？\n現在のデータは上書きされます。'))return;try{const b=JSON.parse(localStorage.getItem(key));const d=b.data||b;['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(Array.isArray(d[k]))DB[k]=d[k];});if(d.lastModified)DB.lastModified=d.lastModified;try{persistDB();}catch(e){}saveEmergencyBackup();renderAll();closeBackupModal();showSyncBar('✅ バックアップから復元しました','ok');}catch(e){alert('復元エラー: '+e.message);}}
 function exportJSON(){const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`農機管理PRO_バックアップ_${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(()=>URL.revokeObjectURL(url),2000);}
 function importJSON(){const inp=document.createElement('input');inp.type='file';inp.accept='.json';inp.onchange=(e)=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=(ev)=>{try{const d=JSON.parse(ev.target.result);if(!confirm(`JSONファイルを読み込みます。\n修理 ${d.repairs?.length||0}件 / 製品 ${d.products?.length||0}件\n現在のデータは上書きされます。よろしいですか？`))return;saveEmergencyBackup();['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(Array.isArray(d[k]))DB[k]=d[k];});DB.lastModified=new Date().toISOString();saveDB();renderAll();closeBackupModal();showSyncBar('✅ JSONファイルから復元しました','ok');}catch(e){alert('読み込みエラー: '+e.message);}};r.readAsText(f);};inp.click();}
 function _nameKey(s){return String(s||'').replace(/[\s　]+/g,'');}
@@ -1028,9 +1037,9 @@ function openLineShare(text){const o=window.open('https://line.me/R/msg/text/?'+
 const EARN_P=['納品(納車)済','完了','請求済'],EARN_R=['完了(未請求)','請求済'],EARN_PT=['納品済','完了','請求済'];
 function computeSales(){
   let product=0,repair=0,part=0,unbilled=0;
-  (DB.products||[]).forEach(p=>{if(EARN_P.includes(p.status)){const v=Number(p.price)||0;product+=v;if(p.status!=='請求済'&&p.status!=='請求済み')unbilled+=v;}});
-  (DB.repairs||[]).forEach(r=>{if(EARN_R.includes(r.status)){const v=Number(r.amount)||0;repair+=v;if(r.status!=='請求済')unbilled+=v;}});
-  (DB.parts||[]).forEach(p=>{if(EARN_PT.includes(p.status)){const v=(Number(p.price)||0)*(Number(p.qty)||0);part+=v;if(p.status!=='請求済')unbilled+=v;}});
+  _allOf('products').forEach(p=>{if(EARN_P.includes(p.status)){const v=Number(p.price)||0;product+=v;if(p.status!=='請求済'&&p.status!=='請求済み')unbilled+=v;}});
+  _allOf('repairs').forEach(r=>{if(EARN_R.includes(r.status)){const v=Number(r.amount)||0;repair+=v;if(r.status!=='請求済')unbilled+=v;}});
+  _allOf('parts').forEach(p=>{if(EARN_PT.includes(p.status)){const v=(Number(p.price)||0)*(Number(p.qty)||0);part+=v;if(p.status!=='請求済')unbilled+=v;}});
   return{total:product+repair+part,product,repair,part,unbilled};
 }
 function editSalesTarget(){
@@ -2082,7 +2091,7 @@ let editingMachineId='';let currentMachinePhoto='';let lastNameplate=null;
 function _norm(s){return String(s||'').toLowerCase().replace(/[\s\-_./　]/g,'');}
 function machineRepairs(m){
   const mm=_norm(m.model),ms=_norm(m.serialNo),mc=_norm(m.customerName);
-  return (DB.repairs||[]).filter(r=>{
+  return _allOf('repairs').filter(r=>{
     if(r.machineId&&r.machineId===m.id)return true;
     const rs=_norm(r.serialNo);if(ms&&rs&&ms===rs)return true;
     const rmodel=_norm(r.model);
@@ -2484,10 +2493,10 @@ function buildMachineStr(n,m,mo){let s='';if(m)s+=m+' ';if(n)s+=n+' ';if(mo)s+=m
 function renderHome(){
   if(searchQuery){
     const q=searchQuery;const hit=(arr,fields)=>arr.filter(x=>fields.some(f=>(x[f]||'').toLowerCase().includes(q)));
-    const rR=hit(DB.repairs,['customerName','machine','maker','model','issue','serialNo']);
-    const rP=hit(DB.products,['customer','productName','maker','model','serialNo']);
-    const rPt=hit(DB.parts,['customerName','name','maker','partNo']);
-    const rD=hit(DB.demos,['customerName','targetMachine','maker','model','targetMachine2','targetMachine3']);
+    const rR=hit(_allOf('repairs'),['customerName','machine','maker','model','issue','serialNo']);
+    const rP=hit(_allOf('products'),['customer','productName','maker','model','serialNo']);
+    const rPt=hit(_allOf('parts'),['customerName','name','maker','partNo']);
+    const rD=hit(_allOf('demos'),['customerName','targetMachine','maker','model','targetMachine2','targetMachine3']);
     const rC=hit(DB.customers,['name','phone','address','memo']);
     const rM=(DB.memos||[]).filter(m=>[_memoTitle(m),_memoBodyText(m)].some(f=>(f||'').toLowerCase().includes(q)));
     const tot=rR.length+rP.length+rPt.length+rD.length+rC.length+rM.length;
@@ -2495,10 +2504,10 @@ function renderHome(){
     if(!tot)return h+'<div style="text-align:center;color:var(--text-sub);padding:30px 0;">該当する項目がありません</div>';
     const sec=(title,color,items,renderFn)=>{if(!items.length)return '';let s='<div style="margin-top:12px;margin-bottom:6px;font-size:12px;font-weight:900;color:'+color+';">'+title+' '+items.length+'件</div>';items.forEach(renderFn.bind(null,(x)=>{s+=x;}));return s;};
     const card=(bc,id,tab,title,sub,status,dlabel,dval)=>'<div class="card" onclick="openEdit(\''+id+'\','+tab+')" style="border-left:4px solid '+bc+';margin-bottom:7px;"><div style="font-weight:bold;font-size:14px;margin-bottom:3px;">'+title+'</div>'+(sub?'<div style="font-size:11px;color:var(--text-sub);margin-bottom:4px;">'+sub+'</div>':'')+'<div style="display:flex;justify-content:space-between;align-items:center;">'+(status?'<span class="badge" style="background:'+(STATUS_COLORS[status]||'#95a5a6')+';display:inline-block;">'+status+'</span>':'<span></span>')+(dval?'<span style="font-size:10px;color:var(--text-sub);">'+dlabel+dval+'</span>':'')+'</div></div>';
-    if(rR.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#e74c3c;">🔧 修理 '+rR.length+'件</div>';rR.forEach(x=>{h+=card('#e74c3c',x.id,2,(x.customerName||'')+' - '+(buildMachineStr(x.machine,x.maker,x.model)||'機械未入力'),x.issue||'',x.status,'納期: ',x.dueDate);});}
-    if(rP.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#27ae60;">🚜 製品 '+rP.length+'件</div>';rP.forEach(x=>{h+=card('#27ae60',x.id,5,(x.customer||'')+' - '+x.productName,'型式: '+(x.model||'-'),x.status,'納品予定: ',x.deliveryDate);});}
-    if(rPt.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#f39c12;">⚙️ 部品 '+rPt.length+'件</div>';rPt.forEach(x=>{h+=card('#f39c12',x.id,4,(x.customerName?x.customerName+' - ':'')+(x.maker?x.maker+' ':'')+x.name,'品番: '+(x.partNo||'-'),x.status,'発注日: ',x.orderDate);});}
-    if(rD.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#9b59b6;">🌾 実演 '+rD.length+'件</div>';rD.forEach(x=>{h+=card('#9b59b6',x.id,3,(x.customerName||'')+' - '+(buildMachineStr(x.targetMachine,x.maker,x.model)||'未定'),'',x.status,'予定日: ',x.date);});}
+    if(rR.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#e74c3c;">🔧 修理 '+rR.length+'件</div>';rR.forEach(x=>{h+=card('#e74c3c',x.id,2,(_isArchived('repairs',x.id)?'🗄 ':'')+(x.customerName||'')+' - '+(buildMachineStr(x.machine,x.maker,x.model)||'機械未入力'),x.issue||'',x.status,'納期: ',x.dueDate);});}
+    if(rP.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#27ae60;">🚜 製品 '+rP.length+'件</div>';rP.forEach(x=>{h+=card('#27ae60',x.id,5,(_isArchived('products',x.id)?'🗄 ':'')+(x.customer||'')+' - '+x.productName,'型式: '+(x.model||'-'),x.status,'納品予定: ',x.deliveryDate);});}
+    if(rPt.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#f39c12;">⚙️ 部品 '+rPt.length+'件</div>';rPt.forEach(x=>{h+=card('#f39c12',x.id,4,(_isArchived('parts',x.id)?'🗄 ':'')+(x.customerName?x.customerName+' - ':'')+(x.maker?x.maker+' ':'')+x.name,'品番: '+(x.partNo||'-'),x.status,'発注日: ',x.orderDate);});}
+    if(rD.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#9b59b6;">🌾 実演 '+rD.length+'件</div>';rD.forEach(x=>{h+=card('#9b59b6',x.id,3,(_isArchived('demos',x.id)?'🗄 ':'')+(x.customerName||'')+' - '+(buildMachineStr(x.targetMachine,x.maker,x.model)||'未定'),'',x.status,'予定日: ',x.date);});}
     if(rC.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#2980b9;">👤 顧客 '+rC.length+'件</div>';rC.forEach(x=>{h+=card('#2980b9',x.id,1,x.name+' 様',x.phone?'📞 '+x.phone:'','','','');});}
     if(rM.length){h+='<div style="margin-top:14px;margin-bottom:6px;font-size:12px;font-weight:900;color:#f1c40f;">📝 メモ '+rM.length+'件</div>';rM.forEach(x=>{h+='<div class="card" onclick="openMemoEdit(\''+x.id+'\')" style="border-left:4px solid #f1c40f;margin-bottom:7px;"><div style="font-weight:bold;font-size:14px;margin-bottom:3px;">'+esc(_memoTitle(x))+'</div>'+'<div style="font-size:11px;color:var(--text-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(_memoBodyText(x).replace(/\n/g,' ').slice(0,50))+'</div></div>';});}
     return h;
@@ -2585,9 +2594,9 @@ function renderDashboard(){
   let catP=0,catR=0,catPt=0,cntP=0,cntR=0,cntPt=0;const makerMap={},custMap={};
   const addMaker=(m,v)=>{const k=(String(m||'').trim())||'(メーカー不明)';makerMap[k]=(makerMap[k]||0)+v;};
   const addCust=(c,v)=>{const k=(String(c||'').trim())||'(顧客不明)';custMap[k]=(custMap[k]||0)+v;};
-  (DB.products||[]).forEach(p=>{if(!EARN_P.includes(p.status))return;const v=Number(p.price)||0;catP+=v;cntP++;addMaker(p.maker,v);addCust(p.customer,v);const mi=pickM(p.billedDate||p.deliveryDate);if(mi>=0)months[mi].product+=v;});
-  (DB.repairs||[]).forEach(r=>{if(!EARN_R.includes(r.status))return;const v=Number(r.amount)||0;catR+=v;cntR++;addMaker(r.maker,v);addCust(r.customerName,v);const mi=pickM(r.billedDate||r.dueDate);if(mi>=0)months[mi].repair+=v;});
-  (DB.parts||[]).forEach(p=>{if(!EARN_PT.includes(p.status))return;const v=(Number(p.price)||0)*(Number(p.qty)||0);catPt+=v;cntPt++;addMaker(p.maker,v);addCust(p.customerName,v);const mi=pickM(p.billedDate||p.orderDate);if(mi>=0)months[mi].part+=v;});
+  _allOf('products').forEach(p=>{if(!EARN_P.includes(p.status))return;const v=Number(p.price)||0;catP+=v;cntP++;addMaker(p.maker,v);addCust(p.customer,v);const mi=pickM(p.billedDate||p.deliveryDate);if(mi>=0)months[mi].product+=v;});
+  _allOf('repairs').forEach(r=>{if(!EARN_R.includes(r.status))return;const v=Number(r.amount)||0;catR+=v;cntR++;addMaker(r.maker,v);addCust(r.customerName,v);const mi=pickM(r.billedDate||r.dueDate);if(mi>=0)months[mi].repair+=v;});
+  _allOf('parts').forEach(p=>{if(!EARN_PT.includes(p.status))return;const v=(Number(p.price)||0)*(Number(p.qty)||0);catPt+=v;cntPt++;addMaker(p.maker,v);addCust(p.customerName,v);const mi=pickM(p.billedDate||p.orderDate);if(mi>=0)months[mi].part+=v;});
   const total=catP+catR+catPt;
   const sales=computeSales();const billed=sales.total-sales.unbilled;
   const cP='#27ae60',cR='#e74c3c',cPt='#f39c12';
@@ -2671,10 +2680,10 @@ function closeCustomerModal(){document.getElementById('customerModal').style.dis
 function openCustomerCard(id){
   const c=(DB.customers||[]).find(x=>x.id===id);if(!c){alert('顧客が見つかりません');return;}
   const n=c.name;
-  const reps=(DB.repairs||[]).filter(x=>x.customerName===n).sort((a,b)=>String(b.date||b.dueDate||'').localeCompare(String(a.date||a.dueDate||'')));
-  const dems=(DB.demos||[]).filter(x=>x.customerName===n).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-  const prods=(DB.products||[]).filter(x=>x.customer===n).sort((a,b)=>String(b.deliveryDate||'').localeCompare(String(a.deliveryDate||'')));
-  const prts=(DB.parts||[]).filter(x=>x.customerName===n).sort((a,b)=>String(b.orderDate||'').localeCompare(String(a.orderDate||'')));
+  const reps=_allOf('repairs').filter(x=>x.customerName===n).sort((a,b)=>String(b.date||b.dueDate||'').localeCompare(String(a.date||a.dueDate||'')));
+  const dems=_allOf('demos').filter(x=>x.customerName===n).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const prods=_allOf('products').filter(x=>x.customer===n).sort((a,b)=>String(b.deliveryDate||'').localeCompare(String(a.deliveryDate||'')));
+  const prts=_allOf('parts').filter(x=>x.customerName===n).sort((a,b)=>String(b.orderDate||'').localeCompare(String(a.orderDate||'')));
   const ongoing=reps.filter(r=>['完了(未請求)','請求済'].indexOf(r.status)<0);
   const badge=s=>'<span class="badge" style="background:'+(STATUS_COLORS[s]||'#95a5a6')+';display:inline-block;">'+esc(s||'')+'</span>';
   const row=(tab,id2,title,sub,status,date)=>'<div class="card" onclick="closeCustomerModal();openEdit(\''+id2+'\','+tab+')" style="margin-bottom:6px;border-left:4px solid '+(STATUS_COLORS[status]||'#bbb')+';">'
@@ -2730,20 +2739,20 @@ function buildMachineGroups(){
     if(!g.maker&&maker)g.maker=maker;if(!g.model&&model)g.model=model;if(!g.serialNo&&serialNo)g.serialNo=serialNo;
     return g;
   }
-  (DB.repairs||[]).forEach(function(r){
+  _allOf('repairs').forEach(function(r){
     var g=ensure(r.maker,r.model,r.serialNo);
     g.repairs.push(r);g.count++;g.total+=_mhRepAmount(r);
     var d=_mhRepDate(r);if(String(d)>String(g.lastDate))g.lastDate=String(d);
     if(r.customerName)g.custs[r.customerName]=1;
-    g.entries.push({kind:(r.type||'repair'),rec:r,date:_mhRepDate(r)}); // 修理/点検/オイル
+    g.entries.push({kind:(r.type||'repair'),rec:r,date:_mhRepDate(r),arch:_isArchived('repairs',r.id)}); // 修理/点検/オイル
   });
-  // 中古販売(DB.used)を型式・製番一致で同一機械へ合流（used 未定義/空でも安全）。用の金額は price を採用。
-  (DB.used||[]).forEach(function(u){
+  // 中古販売(DB.used)を型式・製番一致で同一機械へ合流（保管庫含む）。用の金額は price を採用。
+  _allOf('used').forEach(function(u){
     var g=ensure(u.maker,u.model,u.serialNo);
     g.count++;g.total+=(Number(u.price)||0);
     var d=(u.deliveryDate||u.billedDate||'');if(String(d)>String(g.lastDate))g.lastDate=String(d);
     if(u.customer)g.custs[u.customer]=1;
-    g.entries.push({kind:'used',rec:u,date:d}); // 中古販売
+    g.entries.push({kind:'used',rec:u,date:d,arch:_isArchived('used',u.id)}); // 中古販売
   });
   return order.map(function(k){return map[k];});
 }
@@ -2807,7 +2816,7 @@ function renderMachineDetail(key){
     if(e.kind==='used'){
       var sub=[];if(r.modelYear)sub.push('年式:'+r.modelYear);if(r.hourMeter)sub.push('稼働:'+r.hourMeter+'h');
       h+='<div class="card" onclick="openEdit(\''+r.id+'\',9)" style="border-left:4px solid '+(STATUS_COLORS[r.status]||'#8e44ad')+';margin-bottom:8px;">';
-      h+='<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-weight:800;font-size:13px;color:var(--text);font-family:ui-monospace,monospace;"><span title="中古販売" style="margin-right:5px;">🚜</span>'+esc(e.date||'日付なし')+'</span><span class="badge" style="background:'+(STATUS_COLORS[r.status]||'#95a5a6')+';display:inline-block;">'+esc(r.status||'')+'</span></div>';
+      h+='<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-weight:800;font-size:13px;color:var(--text);font-family:ui-monospace,monospace;"><span title="中古販売" style="margin-right:5px;">🚜</span>'+esc(e.date||'日付なし')+(e.arch?'<span style="background:#7f8c8d;color:#fff;border-radius:7px;padding:1px 6px;font-size:9px;font-weight:800;margin-left:4px;">保管</span>':'')+'</span><span class="badge" style="background:'+(STATUS_COLORS[r.status]||'#95a5a6')+';display:inline-block;">'+esc(r.status||'')+'</span></div>';
       h+='<div style="font-size:12px;color:var(--text-sub);margin-top:3px;">👤 '+esc(r.customer||'-')+'</div>';
       h+='<div style="font-size:12px;color:var(--text);margin-top:4px;"><b style="color:#8e44ad;">中古販売:</b> '+esc(r.productName||'-')+(sub.length?'（'+esc(sub.join(' / '))+'）':'')+'</div>';
       h+='<div style="text-align:right;font-size:12px;font-weight:800;color:#8e44ad;margin-top:4px;">販売額 ¥'+Number(r.price||0).toLocaleString()+'</div>';
@@ -2815,7 +2824,7 @@ function renderMachineDetail(key){
     }else{
       var parts=_mhParts(r),amt=_mhRepAmount(r);
       h+='<div class="card" onclick="openEdit(\''+r.id+'\',2)" style="border-left:4px solid '+(STATUS_COLORS[r.status]||'#2ecc71')+';margin-bottom:8px;">';
-      h+='<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-weight:800;font-size:13px;color:var(--text);font-family:ui-monospace,monospace;">'+(typeof _wrtBadge==='function'?_wrtBadge(r.type):'')+esc(_mhRepDate(r)||'日付なし')+'</span><span class="badge" style="background:'+(STATUS_COLORS[r.status]||'#95a5a6')+';display:inline-block;">'+esc(r.status||'')+'</span></div>';
+      h+='<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-weight:800;font-size:13px;color:var(--text);font-family:ui-monospace,monospace;">'+(typeof _wrtBadge==='function'?_wrtBadge(r.type):'')+esc(_mhRepDate(r)||'日付なし')+(e.arch?'<span style="background:#7f8c8d;color:#fff;border-radius:7px;padding:1px 6px;font-size:9px;font-weight:800;margin-left:4px;">保管</span>':'')+'</span><span class="badge" style="background:'+(STATUS_COLORS[r.status]||'#95a5a6')+';display:inline-block;">'+esc(r.status||'')+'</span></div>';
       h+='<div style="font-size:12px;color:var(--text-sub);margin-top:3px;">👤 '+esc(r.customerName||'-')+'</div>';
       if(_receivedOf(r))h+='<div style="font-size:11px;color:var(--text-sub);margin-top:2px;">受付: '+esc(_receivedOf(r))+'</div>';
       if(typeof _wrtHistoryDetail==='function'){h+=_wrtHistoryDetail(r);}
@@ -3090,7 +3099,7 @@ function buildQuickRegBox(tab,it){let btns='';const cN=(it.name||it.customerName
 
 let modalState=null;
 function openNew(tab){modalState={tab,mode:'new',item:Object.assign({},quickDefaults)};quickDefaults={};showModal();}
-function openEdit(id,tab){const keys=['','customers','repairs','demos','parts','products','','','','used'];const item=DB[keys[tab]].find(x=>String(x.id)===String(id));if(!item){alert('データが見つかりません');return;}modalState={tab,mode:'edit',item:JSON.parse(JSON.stringify(item))};showModal();}
+function openEdit(id,tab){const keys=['','customers','repairs','demos','parts','products','','','','used'];const item=(_allOf(keys[tab])||[]).find(x=>String(x.id)===String(id));if(!item){alert('データが見つかりません');return;}modalState={tab,mode:'edit',item:JSON.parse(JSON.stringify(item))};showModal();}
 function showModal(){
   document.getElementById('modalTitle').innerText=TABS[modalState.tab]+' 詳細';let form='';const it=modalState.item;
   if(modalState.tab===1){form+=inp('name','顧客名',it.name)+inp('phone','電話番号',it.phone)+inp('address','住所',it.address);form+='<label class="field-label">メモ・備考</label><textarea id="f_memo" class="field-textarea" rows="2">'+esc(it.memo)+'</textarea>';form+=buildQuickRegBox(1,it);}
@@ -3160,7 +3169,9 @@ function _finalizeSaveItem(item){
   if(modalState.tab===1&&modalState.mode==='new'){const _nk=_nameKey(item.name);if(_nk&&(DB.customers||[]).some(c=>_nameKey(c.name)===_nk)){if(!confirm('「'+(item.name||'')+'」は既に顧客に登録されています。\n重複して登録しますか？')){closeModal();return;}}}
   // 製品：顧客名が未登録なら新規顧客として登録するか確認（重複作成は避ける）
   if(modalState.tab===5){const cn=String(item.customer||'').trim();if(cn){const _ck=_nameKey(cn);if(!(DB.customers||[]).some(c=>_nameKey(c.name)===_ck)){if(confirm('「'+cn+'」は顧客に未登録です。\n顧客としても新規登録しますか？')){if(!DB.customers)DB.customers=[];DB.customers.push({id:'ID_'+(Date.now()+Math.random()),name:cn,phone:'',address:'',memo:''});}}}}
-  if(modalState.mode==='new')DB[dbKey].push(item);else DB[dbKey]=DB[dbKey].map(x=>String(x.id)===String(item.id)?item:x);
+  if(modalState.mode==='new')DB[dbKey].push(item);
+  else if(DB.archive&&Array.isArray(DB.archive[dbKey])&&DB.archive[dbKey].some(x=>String(x.id)===String(item.id)))DB.archive[dbKey]=DB.archive[dbKey].map(x=>String(x.id)===String(item.id)?item:x); // 保管庫のレコードを編集した場合は保管庫内で更新
+  else DB[dbKey]=DB[dbKey].map(x=>String(x.id)===String(item.id)?item:x);
   if(modalState.tab===5&&modalState.mode==='new'){for(let i=2;i<=10;i++){const pN=document.getElementById('f_productName'+i)?.value?.trim();if(pN)DB.products.push({id:'ID_'+(Date.now()+Math.random()),productName:pN,maker:item.maker||'',model:document.getElementById('f_model'+i)?.value||'',serialNo:document.getElementById('f_serialNo'+i)?.value||'',customer:item.customer||'',status:item.status||'受注',deliveryDate:item.deliveryDate||'',price:0});}}
   if(modalState.tab===4&&modalState.mode==='new'){for(let i=2;i<=10;i++){const pN=document.getElementById('f_name'+i)?.value?.trim();if(pN)DB.parts.push({id:'ID_'+(Date.now()+Math.random()),customerName:item.customerName||'',name:pN,maker:item.maker||'',partNo:document.getElementById('f_partNo'+i)?.value||'',qty:Number(document.getElementById('f_qty'+i)?.value)||0,price:Number(document.getElementById('f_price'+i)?.value)||0,status:item.status||'発注前',orderDate:item.orderDate||''}); }}
   saveDB();
@@ -3196,7 +3207,7 @@ function quoteToProduct(id){
   document.getElementById('content_quote_editor').style.display='none';
   quickReg(5,{customer:toName,productName:subject||first.name||'',maker:first.brand||'',model:first.model||'',price:total||'',status:'商談中'});
 }
-function delItem(){if(!confirm('削除しますか？'))return;const keys=['','customers','repairs','demos','parts','products','','','','used'];DB[keys[modalState.tab]]=DB[keys[modalState.tab]].filter(x=>String(x.id)!==String(modalState.item.id));saveDB();closeModal();renderAll();}
+function delItem(){if(!confirm('削除しますか？'))return;const keys=['','customers','repairs','demos','parts','products','','','','used'];const k=keys[modalState.tab];const id=modalState.item.id;if(DB[k])DB[k]=DB[k].filter(x=>String(x.id)!==String(id));if(DB.archive&&Array.isArray(DB.archive[k]))DB.archive[k]=DB.archive[k].filter(x=>String(x.id)!==String(id));saveDB();closeModal();renderAll();}
 
 // ===== 見積書→製品 販売額 反映 =====
 // 顧客名一致（trim・全角空白も除去）で total>0 の見積を抽出（発行日降順）
@@ -3664,20 +3675,23 @@ window.onload=async function(){
   try{
     // ⑦ 起動時 ?go= を読み、戻るスタックを汚さずURLから除去（pushStateは使わない）
     let _goParam='';try{_goParam=new URL(location.href).searchParams.get('go')||'';if(_goParam)history.replaceState(history.state,'',location.pathname+location.hash);}catch(e){}
-    loadDB();const lm=document.getElementById('loadingMsg');
-    if(gasUrl){if(lm)lm.textContent='☁️ クラウドから最新データを確認中...';try{await syncToCloud(false);}catch(e){console.error('起動時同期エラー:',e);}}
+    // スマホ内データ(IndexedDB/localStorage)を読み込んだら、待たずにすぐ表示する
+    await loadDB();
     if(!hasAnyData()){
-      const er=localStorage.getItem('agri_emergency_backup');
-      if(er){try{const eb=JSON.parse(er),ed=eb.data||eb;const eHas=['customers','repairs','demos','parts','products'].some(k=>Array.isArray(ed[k])&&ed[k].length>0);if(eHas){const sa=eb.savedAt?new Date(eb.savedAt).toLocaleString('ja-JP'):'不明',rc=ed.repairs?.length||0;if(confirm(`⚠️ データが見つかりません！\n\n緊急バックアップが見つかりました。\n保存日時: ${sa}\n修理 ${rc}件\n\n復元しますか？`)){['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(k=>{if(Array.isArray(ed[k]))DB[k]=ed[k];});if(ed.lastModified)DB.lastModified=ed.lastModified;try{localStorage.setItem('agri_db',JSON.stringify(DB));}catch(e){}}};}catch(e){console.error('緊急バックアップ読込エラー:',e);}}
+      try{
+        const er=await _store.get('agri_emergency_backup');
+        if(er){const eb=JSON.parse(er),ed=eb.data||eb;const eHas=['customers','repairs','demos','parts','products'].some(k=>Array.isArray(ed[k])&&ed[k].length>0);if(eHas){const sa=eb.savedAt?new Date(eb.savedAt).toLocaleString('ja-JP'):'不明',rc=(ed.repairs&&ed.repairs.length)||0;if(confirm(`⚠️ データが見つかりません！\n\n緊急バックアップが見つかりました。\n保存日時: ${sa}\n修理 ${rc}件\n\n復元しますか？`)){_applyDB(ed);try{persistDB();}catch(e){}}}}
+      }catch(e){console.error('緊急バックアップ読込エラー:',e);}
     }
     document.getElementById('app').style.display='block';
-    // 新スプラッシュ(FULL IGNITION)は独立オーバーレイで自動再生・自動消滅。本体処理はブロックしない
     setTimeout(()=>{if(_goParam)handleGo(_goParam);else maybeShowMorningDigest();},900);
     renderAll();
     armBack();
     if(!hasAnyData())showSyncBar('⚠️ データなし。🛡️ボタンからバックアップを復元できます。','conflict',false);
-    if(gasUrl){setInterval(()=>{if(gasUrl)syncToCloud(false);},30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&gasUrl)syncToCloud(false);});}
+    // クラウド同期は表示のあとに裏で実行（新データが来たら syncToCloud 内で renderAll）
+    if(gasUrl){syncToCloud(false).catch(e=>console.error('起動時同期エラー:',e));setInterval(()=>{if(gasUrl)syncToCloud(false);},30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&gasUrl)syncToCloud(false);});}
     setTimeout(()=>{try{migrateRepairPhotos();}catch(e){console.error(e);}},6000); // 既存base64写真をDriveへ一度だけ移行（背景・冪等）
+    setTimeout(()=>{try{if(typeof runDailyArchive==='function')runDailyArchive();}catch(e){console.error(e);}},3000); // 表示後に裏で1日1回だけ保管庫へ移動
   }catch(e){alert('起動処理中にエラーが発生しました。\n詳細: '+e.message);console.error(e);}
 };
 </script>
@@ -4560,5 +4574,137 @@ if('serviceWorker' in navigator){
 })();
 </script>
 <!-- ===== 機械履歴タイムライン ここまで ===== -->
+<!-- ===== IndexedDBストレージ＋保管庫（PR-B：起動高速化・保存場所整理）ここから ===== -->
+<script>
+(function(){
+  "use strict";
+  var DBNAME='agri_idb',STORE='kv',_idb=null,_useIDB=false,_inited=false;
+  function _open(){return new Promise(function(res){try{if(!window.indexedDB){res(null);return;}var rq=indexedDB.open(DBNAME,1);rq.onupgradeneeded=function(){var db=rq.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE);};rq.onsuccess=function(){res(rq.result);};rq.onerror=function(){res(null);};}catch(e){res(null);}});}
+  function _ig(k){return new Promise(function(res){try{var rq=_idb.transaction(STORE,'readonly').objectStore(STORE).get(k);rq.onsuccess=function(){res(rq.result===undefined?null:rq.result);};rq.onerror=function(){res(null);};}catch(e){res(null);}});}
+  function _is(k,v){return new Promise(function(res){try{var tx=_idb.transaction(STORE,'readwrite');tx.objectStore(STORE).put(v,k);tx.oncomplete=function(){res(true);};tx.onerror=function(){res(false);};tx.onabort=function(){res(false);};}catch(e){res(false);}});}
+  function _id(k){return new Promise(function(res){try{var tx=_idb.transaction(STORE,'readwrite');tx.objectStore(STORE).delete(k);tx.oncomplete=function(){res(true);};tx.onerror=function(){res(false);};}catch(e){res(false);}});}
+  function _ik(){return new Promise(function(res){try{var rq=_idb.transaction(STORE,'readonly').objectStore(STORE).getAllKeys();rq.onsuccess=function(){res(rq.result||[]);};rq.onerror=function(){res([]);};}catch(e){res([]);}});}
+  function sGet(k){ if(_useIDB)return _ig(k); try{return Promise.resolve(localStorage.getItem(k));}catch(e){return Promise.resolve(null);} }
+  function sSet(k,v){ if(_useIDB)return _is(k,v); try{localStorage.setItem(k,v);return Promise.resolve(true);}catch(e){return Promise.resolve(false);} }
+  function sDel(k){ if(_useIDB)return _id(k); try{localStorage.removeItem(k);return Promise.resolve(true);}catch(e){return Promise.resolve(false);} }
+  function sKeys(){ if(_useIDB)return _ik(); try{return Promise.resolve(Object.keys(localStorage));}catch(e){return Promise.resolve([]);} }
+  window._store={get:sGet,set:sSet,del:sDel,keys:sKeys};
+  function _counts(o){var ks=['customers','repairs','demos','parts','products','quotes','memos','machines','used'],r={};ks.forEach(function(k){r[k]=((o&&o[k])||[]).length;});return r;}
+  async function storeInit(){
+    if(_inited)return; _inited=true;
+    _idb=await _open(); _useIDB=!!_idb;
+    if(!_useIDB)return;                       // IndexedDB不可→localStorage継続
+    var existing=await _ig('agri_db');
+    if(existing!=null)return;                 // 既に移行済み
+    var lsDb=null; try{lsDb=localStorage.getItem('agri_db');}catch(e){}
+    if(lsDb==null)return;                      // 新規端末：移行不要
+    var bkeys=[]; try{bkeys=Object.keys(localStorage).filter(function(k){return k==='agri_emergency_backup'||k.indexOf('agri_backup_')===0;});}catch(e){}
+    await _is('agri_db',lsDb);
+    for(var i=0;i<bkeys.length;i++){ try{await _is(bkeys[i],localStorage.getItem(bkeys[i]));}catch(e){} }
+    var back=await _ig('agri_db'),ok=false;
+    try{var a=JSON.parse(lsDb),b=JSON.parse(back),ca=_counts(a),cb=_counts(b);ok=Object.keys(ca).every(function(k){return ca[k]===cb[k];});}catch(e){ok=false;}
+    if(ok){ try{localStorage.removeItem('agri_db');}catch(e){} bkeys.forEach(function(k){try{localStorage.removeItem(k);}catch(e){}}); }
+    else{ _useIDB=false; }                     // 件数不一致→削除せずlocalStorage継続
+  }
+  function applyDB(src){
+    if(!src||typeof src!=='object')return;
+    ['customers','repairs','demos','parts','products','settings','quotes','memos','machines','used'].forEach(function(k){if(Array.isArray(src[k]))DB[k]=src[k];});
+    if(!DB.archive||typeof DB.archive!=='object')DB.archive={repairs:[],products:[],parts:[],demos:[],used:[]};
+    if(src.archive&&typeof src.archive==='object'){['repairs','products','parts','demos','used'].forEach(function(k){DB.archive[k]=Array.isArray(src.archive[k])?src.archive[k]:[];});}
+    if(src.lastModified)DB.lastModified=src.lastModified;
+  }
+  window._applyDB=applyDB;
+  window.persistDB=function(){ try{ return sSet('agri_db',JSON.stringify(DB)); }catch(e){ return Promise.resolve(false); } };
+
+  window.loadDB=async function(){
+    try{var k=localStorage.getItem('agri_api_key');if(k)apiKey=k;}catch(e){}
+    try{var g=localStorage.getItem('agri_gas_url');if(g)gasUrl=g;}catch(e){}
+    try{await storeInit();}catch(e){}
+    try{var d=await sGet('agri_db');if(d)applyDB(JSON.parse(d));}catch(e){}
+  };
+  window.saveDB=function(){
+    var now=Date.now(),cur=new Date(DB.lastModified||0).getTime();
+    DB.lastModified=new Date(Math.max(now,cur+1000)).toISOString();
+    try{sSet('agri_db',JSON.stringify(DB));}catch(e){}
+    scheduleEmergencyBackup();
+    try{if(typeof scheduleSync==='function')scheduleSync();}catch(e){}
+  };
+  // 緊急バックアップ：最後の保存から60秒後に1回だけ（1時間ごと最大24個）
+  var _embTimer=null;
+  function scheduleEmergencyBackup(){ if(_embTimer)clearTimeout(_embTimer); _embTimer=setTimeout(function(){writeEmergencyBackup();},60000); }
+  async function writeEmergencyBackup(){
+    try{if(typeof hasAnyData==='function'&&!hasAnyData())return;}catch(e){}
+    var sn=JSON.stringify({data:DB,savedAt:new Date().toISOString()});
+    try{await sSet('agri_emergency_backup',sn);}catch(e){}
+    var hk='agri_backup_'+new Date().toISOString().slice(0,13).replace('T','_');
+    try{await sSet(hk,sn);}catch(e){}
+    try{var ks=(await sKeys()).filter(function(k){return String(k).indexOf('agri_backup_')===0;}).sort();if(ks.length>24){var rm=ks.slice(0,ks.length-24);for(var i=0;i<rm.length;i++)await sDel(rm[i]);}}catch(e){}
+  }
+  window.saveEmergencyBackup=function(){ if(_embTimer){clearTimeout(_embTimer);_embTimer=null;} return writeEmergencyBackup(); }; // 明示呼び出しは即時
+
+  window.renderBackupList=async function(){
+    var c=document.getElementById('backupList'); if(!c)return;
+    c.innerHTML='<div style="font-size:11px;color:var(--text-sub);padding:8px 0;">読み込み中…</div>';
+    var ks=[]; try{ks=(await sKeys()).filter(function(k){return String(k).indexOf('agri_backup_')===0||k==='agri_emergency_backup';}).sort().reverse();}catch(e){}
+    var html='';
+    for(var i=0;i<ks.length;i++){var k=ks[i];try{var raw=await sGet(k);if(!raw)continue;var b=JSON.parse(raw),d=b.data||b;var sa=b.savedAt||d.lastModified||'不明';var r=(d.repairs&&d.repairs.length)||0,p=(d.products&&d.products.length)||0,cu=(d.customers&&d.customers.length)||0;if(!r&&!p&&!cu)continue;var label=(k==='agri_emergency_backup')?'🔴 最新緊急バックアップ':'🕐 '+String(k).replace('agri_backup_','').replace('_',' ')+'時';var ke=String(k).replace(/'/g,"\\'");html+='<div class="card" style="margin-bottom:8px;border-left:4px solid '+(k==='agri_emergency_backup'?'#e74c3c':'#3498db')+';"><div style="font-weight:bold;font-size:13px;">'+label+'</div><div style="font-size:11px;color:var(--text-sub);margin:4px 0;">保存: '+new Date(sa).toLocaleString('ja-JP')+'</div><div style="font-size:11px;color:var(--text-sub);">修理 '+r+'件 / 製品 '+p+'件 / 顧客 '+cu+'件</div><button onclick="restoreBackup(\''+ke+'\')" style="margin-top:8px;background:#e67e22;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:12px;font-weight:700;cursor:pointer;width:100%;">⬆️ このバックアップに復元</button></div>';}catch(e){}}
+    c.innerHTML=html||'<div style="font-size:11px;color:var(--text-sub);padding:8px 0;">バックアップはありません</div>';
+  };
+  window.restoreBackup=async function(key){
+    if(!confirm('このバックアップに復元しますか？\n現在のデータは上書きされます。'))return;
+    try{var raw=await sGet(key);var b=JSON.parse(raw),d=b.data||b;applyDB(d);try{await persistDB();}catch(e){}await writeEmergencyBackup();renderAll();closeBackupModal();showSyncBar('✅ バックアップから復元しました','ok');}catch(e){alert('復元エラー: '+e.message);}
+  };
+  window.importJSON=function(){var inp=document.createElement('input');inp.type='file';inp.accept='.json';inp.onchange=function(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=async function(ev){try{var d=JSON.parse(ev.target.result);if(!confirm('JSONファイルを読み込みます。\n修理 '+((d.repairs&&d.repairs.length)||0)+'件 / 製品 '+((d.products&&d.products.length)||0)+'件\n現在のデータは上書きされます。よろしいですか？'))return;await writeEmergencyBackup();applyDB(d);DB.lastModified=new Date().toISOString();saveDB();renderAll();closeBackupModal();showSyncBar('✅ JSONファイルから復元しました','ok');}catch(e){alert('読み込みエラー: '+e.message);}};r.readAsText(f);};inp.click();};
+
+  // ===== 保管庫（アーカイブ）=====
+  var ARC=[['repairs',2],['products',5],['parts',4],['demos',3],['used',9]];
+  var ARC_LABEL={repairs:'修理',products:'製品',parts:'部品',demos:'実演',used:'中古'};
+  var ARC_DONE={repairs:['請求済','修理キャンセル'],products:['請求済','請求済み'],parts:['請求済','請求済み'],demos:['成約'],used:['請求済']};
+  function _lastDate(r){return r.billedDate||r.statusChangedAt||r.date||r.dueDate||r.deliveryDate||r.orderDate||'';}
+  function _over3mo(ds){ if(!ds)return false; var d=new Date(String(ds).slice(0,10)+'T00:00:00'); if(isNaN(d.getTime()))return false; var lim=new Date(); lim.setMonth(lim.getMonth()-3); return d<lim; }
+  function _arcLabel(key,rec){
+    if(key==='repairs')return (rec.customerName||'')+' '+((typeof buildMachineStr==='function')?buildMachineStr(rec.machine,rec.maker,rec.model):(rec.model||''));
+    if(key==='products')return (rec.customer||'')+' '+(rec.productName||'');
+    if(key==='parts')return (rec.customerName||'')+' '+(rec.maker?rec.maker+' ':'')+(rec.name||'');
+    if(key==='demos')return (rec.customerName||'')+' '+(rec.targetMachine||'');
+    if(key==='used')return (rec.customer||'')+' '+(rec.productName||'');
+    return '';
+  }
+  window.runDailyArchive=function(){
+    try{if(localStorage.getItem('agri_archive_lastrun')===new Date().toISOString().slice(0,10))return;}catch(e){}
+    try{localStorage.setItem('agri_archive_lastrun',new Date().toISOString().slice(0,10));}catch(e){}
+    if(!DB.archive||typeof DB.archive!=='object')DB.archive={repairs:[],products:[],parts:[],demos:[],used:[]};
+    var moved=0;
+    ARC.forEach(function(t){var key=t[0],done=ARC_DONE[key];if(!Array.isArray(DB[key]))return;if(!Array.isArray(DB.archive[key]))DB.archive[key]=[];var keep=[];DB[key].forEach(function(rec){var ld=_lastDate(rec);if(done.indexOf(rec.status)>=0&&ld&&_over3mo(ld)){DB.archive[key].push(rec);moved++;}else keep.push(rec);});DB[key]=keep;});
+    if(moved>0){saveDB();renderAll();if(typeof showToast==='function')showToast('🗄 '+moved+'件を保管庫へ移動しました');}
+  };
+  window.openArchiveList=function(){
+    var box=document.getElementById('archiveBox'); if(!box)return;
+    var arc=DB.archive||{}; var html='';
+    ARC.forEach(function(t){var key=t[0],tab=t[1],list=Array.isArray(arc[key])?arc[key]:[];
+      html+='<div style="font-size:12px;font-weight:800;color:var(--text);margin:8px 0 4px;">'+ARC_LABEL[key]+'（'+list.length+'件）</div>';
+      if(!list.length){html+='<div style="font-size:11px;color:var(--text-sub);">なし</div>';return;}
+      list.forEach(function(rec){var id=String(rec.id).replace(/'/g,"\\'");
+        html+='<div style="display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--border);">'
+          +'<span style="flex:1;font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" onclick="closeBackupModal();openEdit(\''+id+'\','+tab+')">'+esc(_arcLabel(key,rec))+'　<span style="color:var(--text-sub);">['+esc(rec.status||'')+']</span></span>'
+          +'<button type="button" onclick="restoreFromArchive(\''+key+'\',\''+id+'\')" style="flex-shrink:0;background:#8e6d1f;color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;">戻す</button></div>';
+      });
+    });
+    box.innerHTML=html;
+  };
+  window.restoreFromArchive=function(key,id){
+    if(!DB.archive||!Array.isArray(DB.archive[key]))return;
+    var idx=-1; for(var i=0;i<DB.archive[key].length;i++){if(String(DB.archive[key][i].id)===String(id)){idx=i;break;}}
+    if(idx<0)return;
+    var rec=DB.archive[key].splice(idx,1)[0];
+    if(!Array.isArray(DB[key]))DB[key]=[];
+    DB[key].push(rec);
+    saveDB(); renderAll(); openArchiveList();
+    if(typeof vibe==='function')vibe('ok');
+    if(typeof showToast==='function')showToast('元のタブに戻しました');
+  };
+})();
+</script>
+<!-- ===== IndexedDBストレージ＋保管庫 ここまで ===== -->
 </body>
 </html>
