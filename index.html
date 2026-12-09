@@ -833,7 +833,7 @@ body.dark .bc-blue{background:#1b2a44;color:#7eacff;}
 
 const TABS=['ホーム','顧客','修理','実演','部品','製品','見積書','機械','メモ','中古'];
 let currentTab=0;
-const STATUS_COLORS={'修理依頼':'#e74c3c','見積中':'#9b59b6','部品待ち':'#f39c12','修理中':'#e67e22','完了(未請求)':'#3498db','請求済':'#95a5a6','実演予定':'#f39c12','実施済':'#3498db','見積提示中':'#9b59b6','成約':'#27ae60','発注前':'#e74c3c','発注済':'#e67e22','入荷済':'#f39c12','納品済':'#3498db','完了':'#27ae60','請求済み':'#95a5a6','商談中':'#9b59b6','受注':'#e67e22','納品(納車)済':'#3498db','仕入れ':'#e74c3c','整備':'#e67e22','販売準備':'#f39c12'};
+const STATUS_COLORS={'修理依頼':'#e74c3c','見積中':'#9b59b6','部品待ち':'#f39c12','修理中':'#e67e22','完了(未請求)':'#3498db','請求済':'#95a5a6','実演予定':'#f39c12','実施済':'#3498db','見積提示中':'#9b59b6','成約':'#27ae60','発注前':'#e74c3c','発注済':'#e67e22','入荷済':'#f39c12','納品済':'#3498db','完了':'#27ae60','請求済み':'#95a5a6','商談中':'#9b59b6','受注':'#e67e22','納品(納車)済':'#3498db','仕入れ':'#e74c3c','整備':'#e67e22','販売準備':'#f39c12','修理キャンセル':'#7f8c8d'};
 let DB={settings:[{id:1,targetSales:10000000,currentSales:0}],customers:[],repairs:[],demos:[],parts:[],products:[],quotes:[],memos:[],machines:[],used:[],lastModified:new Date().toISOString()};
 let apiKey='',gasUrl='',syncTimer=null,isSyncing=false;
 let searchQuery='';let calViewActive=false;let calYear=new Date().getFullYear();let calMonth=new Date().getMonth();
@@ -2507,7 +2507,7 @@ function renderHome(){
     const today=new Date(),todayStr=today.toISOString().slice(0,10);
     const evs={};
     const addEv=(dateStr,color,label,id,tab,status)=>{if(!dateStr)return;if(!evs[dateStr])evs[dateStr]=[];evs[dateStr].push({color,label,id,tab,status});};
-    DB.repairs.filter(r=>!['請求済','完了(未請求)'].includes(r.status)).forEach(r=>addEv(r.dueDate,'#e74c3c',(r.customerName||'')+' '+(r.machine||''),r.id,2,r.status));
+    DB.repairs.filter(r=>!['請求済','完了(未請求)','修理キャンセル'].includes(r.status)).forEach(r=>addEv(r.dueDate,'#e74c3c',(r.customerName||'')+' '+(r.machine||''),r.id,2,r.status));
     DB.demos.filter(d=>!['実施済','成約'].includes(d.status)).forEach(d=>addEv(d.date,'#9b59b6',(d.customerName||'')+' '+(d.targetMachine||''),d.id,3,d.status));
     DB.products.filter(p=>!['完了','請求済','請求済み','納品(納車)済'].includes(p.status)).forEach(p=>addEv(p.deliveryDate,'#27ae60',(p.customer||'')+' '+(p.productName||''),p.id,5,p.status));
     const mn=['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
@@ -2560,16 +2560,19 @@ function renderHome(){
   if(sales.unbilled>0){html+='<div style="background:#fff3cd;border:1.5px solid #ffe082;color:#7d6608;border-radius:12px;padding:10px 13px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:800;"><span>⚠️ 未請求</span><span>¥'+sales.unbilled.toLocaleString()+'</span></div>';}
   html+='<button onclick="calViewActive=true;calYear=new Date().getFullYear();calMonth=new Date().getMonth();pushBack();renderAll()" style="width:100%;background:var(--card-bg);border:1.5px solid var(--border);color:var(--text);border-radius:12px;padding:11px;font-size:13px;font-weight:800;cursor:pointer;margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:6px;">📅 納期カレンダーを開く</button>';
   html+='<button onclick="dashViewActive=true;dashYear=new Date().getFullYear();pushBack();renderAll()" style="width:100%;background:var(--card-bg);border:1.5px solid var(--border);color:var(--text);border-radius:12px;padding:11px;font-size:13px;font-weight:800;cursor:pointer;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:6px;">📊 集計ダッシュボードを開く</button>';
-  const rA=DB.repairs.filter(r=>r.status==='修理依頼'||r.status==='部品待ち'||r.status==='修理中').sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999'));
-  const pA=DB.products.filter(p=>p.status==='商談中'||p.status==='受注'||p.status==='発注済'||p.status==='入荷済').sort((a,b)=>(a.deliveryDate||'9999').localeCompare(b.deliveryDate||'9999'));
-  const ptA=DB.parts.filter(p=>p.status==='発注前'||p.status==='発注済'||p.status==='入荷済').sort((a,b)=>(a.orderDate||'9999').localeCompare(b.orderDate||'9999'));
-  const dA=DB.demos.filter(d=>d.status==='実演予定'||d.status==='見積提示中').sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
-  function rag(items,type){let h='';items.forEach(a=>{let ti=2,ts='',dl='',dv='',bc='#e74c3c',ct='';if(type==='repair'){ti=2;ts=buildMachineStr(a.machine,a.maker,a.model);dl='納期: ';dv=a.dueDate;bc='#e74c3c';ct=a.issue||a.memo||a.repairWork||'';}else if(type==='product'){ti=5;ts=a.productName;dl='納品: ';dv=a.deliveryDate;bc='#27ae60';ct=a.note||a.memo||'';}else if(type==='part'){ti=4;ts=(a.maker?a.maker+' ':'')+a.name;dl='発注: ';dv=a.orderDate;bc='#f39c12';ct=a.memo||a.note||'';}else if(type==='demo'){ti=3;ts=buildMachineStr(a.targetMachine,a.maker,a.model);dl='予定: ';dv=a.date;bc='#9b59b6';ct=a.memo||a.note||'';}const ctLine=(ct&&String(ct).trim())?'<div style="font-size:0.85em;color:#888;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">'+esc(ct)+'</div>':'';h+='<div class="card" style="border-left:4px solid '+bc+';margin-bottom:7px;" onclick="openEdit(\''+a.id+'\','+ti+')">'+'<div style="font-weight:bold;font-size:13px;">'+(a.customerName||a.customer||'')+(ts?' - '+ts:'')+'</div>'+ctLine+'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;">'+'<span class="badge" style="background:'+(STATUS_COLORS[a.status]||'#95a5a6')+';display:inline-block;">'+a.status+'</span>'+(dv?'<span style="font-size:10px;color:var(--text-sub);">'+dl+dv+'</span>':'<span style="font-size:10px;color:var(--text-sub);">'+dl+'未定</span>')+'</div></div>';});return h;}
+  // 「終わったら消える」方式：請求済/キャンセル等の完了系だけ非表示（それ以外は表示）
+  const rA=DB.repairs.filter(r=>!['請求済','修理キャンセル'].includes(r.status)).sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999'));
+  const pA=DB.products.filter(p=>!['請求済','請求済み'].includes(p.status)).sort((a,b)=>(a.deliveryDate||'9999').localeCompare(b.deliveryDate||'9999'));
+  const ptA=DB.parts.filter(p=>!['請求済','請求済み'].includes(p.status)).sort((a,b)=>(a.orderDate||'9999').localeCompare(b.orderDate||'9999'));
+  const dA=DB.demos.filter(d=>d.status!=='成約').sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
+  const uA=(DB.used||[]).filter(u=>u.status!=='請求済').sort((a,b)=>(a.deliveryDate||'9999').localeCompare(b.deliveryDate||'9999'));
+  function rag(items,type){let h='';items.forEach(a=>{let ti=2,ts='',dl='',dv='',bc='#e74c3c',ct='';if(type==='repair'){ti=2;ts=buildMachineStr(a.machine,a.maker,a.model);dl='納期: ';dv=a.dueDate;bc='#e74c3c';ct=a.issue||a.memo||a.repairWork||'';}else if(type==='product'){ti=5;ts=a.productName;dl='納品: ';dv=a.deliveryDate;bc='#27ae60';ct=a.note||a.memo||'';}else if(type==='part'){ti=4;ts=(a.maker?a.maker+' ':'')+a.name;dl='発注: ';dv=a.orderDate;bc='#f39c12';ct=a.memo||a.note||'';}else if(type==='demo'){ti=3;ts=buildMachineStr(a.targetMachine,a.maker,a.model);dl='予定: ';dv=a.date;bc='#9b59b6';ct=a.memo||a.note||'';}else if(type==='used'){ti=9;ts=a.productName;dl='納品: ';dv=a.deliveryDate;bc='#8e44ad';ct=a.conditionMemo||a.note||'';}const ctLine=(ct&&String(ct).trim())?'<div style="font-size:0.85em;color:#888;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">'+esc(ct)+'</div>':'';h+='<div class="card" style="border-left:4px solid '+bc+';margin-bottom:7px;" onclick="openEdit(\''+a.id+'\','+ti+')">'+'<div style="font-weight:bold;font-size:13px;">'+(a.customerName||a.customer||'')+(ts?' - '+ts:'')+'</div>'+ctLine+'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;">'+'<span class="badge" style="background:'+(STATUS_COLORS[a.status]||'#95a5a6')+';display:inline-block;">'+a.status+'</span>'+(dv?'<span style="font-size:10px;color:var(--text-sub);">'+dl+dv+'</span>':'<span style="font-size:10px;color:var(--text-sub);">'+dl+'未定</span>')+'</div></div>';});return h;}
   const ss='margin-top:14px;margin-bottom:8px;display:flex;align-items:center;gap:8px;',sts='font-size:13px;font-weight:900;color:var(--text);',cb=(n,c)=>'<span style="background:'+c+';color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;">'+n+'件</span>';
   if(rA.length){html+='<div style="'+ss+'"><span style="'+sts+'">🔧 修理</span>'+cb(rA.length,'#e74c3c')+'<span style="font-size:10px;color:var(--text-sub);">納期順</span></div>';html+=rag(rA,'repair');}
   if(pA.length){html+='<div style="'+ss+'"><span style="'+sts+'">🚜 製品</span>'+cb(pA.length,'#27ae60')+'<span style="font-size:10px;color:var(--text-sub);">納品予定順</span></div>';html+=rag(pA,'product');}
   if(ptA.length){html+='<div style="'+ss+'"><span style="'+sts+'">⚙️ 部品</span>'+cb(ptA.length,'#f39c12')+'<span style="font-size:10px;color:var(--text-sub);">発注日順</span></div>';html+=rag(ptA,'part');}
   if(dA.length){html+='<div style="'+ss+'"><span style="'+sts+'">🌾 実演</span>'+cb(dA.length,'#9b59b6')+'<span style="font-size:10px;color:var(--text-sub);">予定日順</span></div>';html+=rag(dA,'demo');}
+  if(uA.length){html+='<div style="'+ss+'"><span style="'+sts+'">🔄 中古</span>'+cb(uA.length,'#8e44ad')+'<span style="font-size:10px;color:var(--text-sub);">納品予定順</span></div>';html+=rag(uA,'used');}
   return html;
 }
 function dashNav(d){dashYear+=d;renderAll();}
@@ -2853,10 +2856,12 @@ function renderRepairKanban(){
   const flow=STATUS_FLOW[2];
   let items=(DB.repairs||[]).slice();
   if(searchQuery)items=items.filter(x=>[x.customerName,x.machine,x.maker,x.model,x.issue,x.serialNo].some(f=>(f||'').toLowerCase().includes(searchQuery)));
-  const cols={};flow.forEach(s=>cols[s]=[]);
+  // 表示用の列順：STATUS_FLOW[2]（段階送り対象）＋末尾に「修理キャンセル」列（送り対象外・表示のみ）
+  const colOrder=flow.concat('修理キャンセル');
+  const cols={};colOrder.forEach(s=>cols[s]=[]);
   items.forEach(it=>{if(cols[it.status])cols[it.status].push(it);});
   let h='<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:10px;"><div style="display:flex;gap:10px;min-width:max-content;align-items:flex-start;">';
-  flow.forEach(s=>{
+  colOrder.forEach(s=>{
     const list=cols[s],color=STATUS_COLORS[s]||'#95a5a6';
     h+='<div style="flex:0 0 150px;width:150px;">';
     h+='<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:12px;font-weight:900;color:var(--text);"><span style="width:10px;height:10px;border-radius:50%;background:'+color+';flex-shrink:0;"></span><span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(s)+'</span><span style="background:'+color+';color:#fff;border-radius:9px;padding:1px 7px;font-size:10px;font-weight:800;">'+list.length+'</span></div>';
@@ -2868,7 +2873,7 @@ function renderRepairKanban(){
       if(due==='overdue'){cls+=' rk-overdue';const dd=_rkDays(_rkTodayYMD(),String(it.dueDate).slice(0,10));badge+='<span class="rk-b rk-b-red">'+(-dd)+'日遅れ</span>';}
       else if(due==='soon'){cls+=' rk-soon';const dd=_rkDays(_rkTodayYMD(),String(it.dueDate).slice(0,10));badge+='<span class="rk-b rk-b-amber">'+(dd>0?('あと'+dd+'日'):'本日')+'</span>';}
       if(stale>=REPAIR_STALE_DAYS)badge+='<span class="rk-b rk-b-stale">⚠️ '+stale+'日停滞</span>';
-      h+='<div class="'+cls+'" onclick="openRepairGauge(\''+it.id+'\')" style="border-left:4px solid '+color+';">';
+      h+='<div class="'+cls+'" onclick="'+(s==='修理キャンセル'?'openEdit(\''+it.id+'\',2)':'openRepairGauge(\''+it.id+'\')')+'" style="border-left:4px solid '+color+';">';
       h+='<div style="font-size:11px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(it.customerName||'(顧客未設定)')+'</div>';
       h+='<div style="font-size:11px;color:var(--text-sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(mStr)+'</div>';
       if(it.dueDate)h+='<div style="font-size:10px;color:var(--text-sub);margin-top:3px;font-family:ui-monospace,monospace;">納期 '+esc(String(it.dueDate))+'</div>';
@@ -3093,7 +3098,7 @@ function showModal(){
   form+='<label class="field-label">不具合内容・依頼事項</label><div style="position:relative;"><button type="button" onclick="fieldVoice(\'f_issue\',this)" style="position:absolute;right:6px;top:6px;background:#e67e22;border:none;border-radius:6px;width:26px;height:26px;font-size:12px;cursor:pointer;color:#fff;padding:0;line-height:1;z-index:1;">🎙</button><textarea id="f_issue" class="field-textarea" rows="2" data-voicefix="format" style="padding-right:38px;">'+esc(it.issue)+'</textarea></div>';
   form+='<label class="field-label">修理内容（実施した作業）</label><div style="position:relative;"><button type="button" onclick="fieldVoice(\'f_repairWork\',this)" style="position:absolute;right:6px;top:6px;background:#e67e22;border:none;border-radius:6px;width:26px;height:26px;font-size:12px;cursor:pointer;color:#fff;padding:0;line-height:1;z-index:1;">🎙</button><textarea id="f_repairWork" class="field-textarea" rows="2" data-voicefix="format" style="padding-right:38px;">'+esc(it.repairWork||'')+'</textarea></div>';
   form+='<div class="fl"><div class="fg">'+inp('receivedDate','受付日',(it.receivedDate||(modalState.mode==='new'?new Date().toISOString().slice(0,10):'')),'date')+'</div><div class="fg">'+inp('dueDate','納期・予定日',it.dueDate,'date')+'</div></div>';
-  form+='<div class="fl"><div class="fg">'+sel('status','ステータス',['修理依頼','見積中','部品待ち','修理中','完了(未請求)','請求済'],it.status)+'</div><div class="fg">'+inp('billedDate','請求日',it.billedDate,'date')+'</div></div>';
+  form+='<div class="fl"><div class="fg">'+sel('status','ステータス',['修理依頼','見積中','部品待ち','修理中','完了(未請求)','請求済','修理キャンセル'],it.status)+'</div><div class="fg">'+inp('billedDate','請求日',it.billedDate,'date')+'</div></div>';
   form+=inp('amount','売上金額（税抜・任意）',it.amount,'number');
   // --- 修理写真エリア ---
   currentRepairPhotos=JSON.parse(JSON.stringify(it.photos||[]));
@@ -3313,121 +3318,137 @@ function escH(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
 
 function buildEstHTML(){
   const[date,dD,dP,pM,tN,nt,ex]=['estDate','delivDate','delivPlace','payMethod','toName','note','expDate'].map(id=>document.getElementById(id).value);
-  const rowH=6.5;
-  const DOC_TYPES={
-    est:{title:'見　積　書',lead:'下　記　の　通　り　御　見　積　致　し　ま　す　。',totalLabel:'合計金額 ￥',showExp:true},
-    inv:{title:'請　求　書',lead:'下　記　の　通　り　御　請　求　申　し　上　げ　ま　す　。',totalLabel:'御請求金額 ￥',showExp:false},
-    deliv:{title:'納　品　書',lead:'下　記　の　通　り　納　品　致　し　ま　し　た　。',totalLabel:'合計金額 ￥',showExp:false}
+  const sj=((document.getElementById('subject')||{}).value)||'';
+  const dt=(typeof currentDocType!=='undefined'&&currentDocType)||'est';
+  const fw=estFontWeight||400;
+  const ORG='そお鹿児島農業協同組合',CHIEF='森　岡　雄　次',ADDR='鹿児島県曽於市大隅町岩川5591番地1';
+  const rowH=7.2; // 20行＋見出し1＋小計消税合計3＝A4縦いっぱいの目安
+  let sub=0;for(let i=0;i<qItems.length;i++){const q=Number(qItems[i].qty)||0,p=Number(qItems[i].price)||0;sub+=q*p;}
+  const tax=Math.floor(sub*.1),total=sub+tax;
+  const yen=n=>Number(n||0).toLocaleString();
+  const container=`width:210mm;min-height:296mm;padding:10mm 14mm;background:#fff;font-family:'MS Mincho',serif;color:#000;box-sizing:border-box;font-weight:${fw};`;
+  // 空行に斜線（最初の空行の右上→最終行の左下）。空行が無ければ引かない
+  const diag=(firstEmpty,totalRows,Wmm,headerMm)=>{
+    if(firstEmpty<0||firstEmpty>=totalRows)return '';
+    const bodyH=totalRows*rowH,y1=firstEmpty*rowH;
+    return `<svg style="position:absolute;top:${headerMm}mm;left:0;width:${Wmm}mm;height:${bodyH}mm;pointer-events:none;" viewBox="0 0 ${Wmm} ${bodyH}" preserveAspectRatio="none"><line x1="${Wmm}" y1="${y1}" x2="0" y2="${bodyH}" stroke="#000" stroke-width="0.3"/></svg>`;
   };
-  const dtc=DOC_TYPES[currentDocType]||DOC_TYPES.est;
+  // 発行元（full=TEL・登録番号つき）
+  const pub=full=>{
+    let s=`<div style="font-size:13px;line-height:1.7;width:72mm;overflow:hidden;">`;
+    s+=`<div style="display:flex;justify-content:space-between;">${[...ADDR].map(c=>`<span>${escH(c)}</span>`).join('')}</div>`;
+    s+=`<div style="display:flex;justify-content:space-between;">${[...ORG].map(c=>`<span>${escH(c)}</span>`).join('')}</div>`;
+    s+=`<div style="display:flex;justify-content:space-between;"><span>代表理事組合長</span><span>${CHIEF}</span></div>`;
+    s+=`<div style="text-align:right;">財部農機センター</div>`;
+    if(full){s+=`<div style="text-align:right;">TEL：0986-72-2601</div><div style="text-align:right;">登録番号：T9-3400-0500-7304</div>`;}
+    s+=`</div>`;return s;
+  };
+  const cellTd=(inner,extra)=>`<td style="border:1px solid #000;padding:0;"><div style="height:${rowH}mm;display:flex;align-items:center;overflow:hidden;${extra||''}">${inner}</div></td>`;
 
-  // プリスキャン：末尾の連続空行の開始インデックスを特定
-  let emptyStartIdx=-1;
-  for(let i=0;i<qItems.length;i++){
-    const it=qItems[i];
-    const isEmpty=!it.name&&!it.brand&&!it.model&&!it.qty&&!it.price&&!it.note;
-    if(isEmpty&&emptyStartIdx===-1)emptyStartIdx=i;
-    else if(!isEmpty)emptyStartIdx=-1;
+  if(dt==='est'){
+    // 常に20行。行番号1〜20を全行表示。末尾の空行帯に斜線
+    let firstEmpty=-1;
+    for(let i=0;i<20;i++){const it=qItems[i]||{};const e=!it.name&&!it.brand&&!it.model&&!it.qty&&!it.price&&!it.note;if(e&&firstEmpty===-1)firstEmpty=i;else if(!e)firstEmpty=-1;}
+    let rows='';
+    for(let i=0;i<20;i++){
+      const it=qItems[i]||{};const q=Number(it.qty)||0,p=Number(it.price)||0,amt=q*p;
+      const ml=(it.model||'').length,mfs=ml>14?10:ml>9?11:12;
+      rows+=`<tr>`
+        +cellTd(`${i+1}`,'justify-content:center;font-size:12px;')
+        +cellTd(escH(it.name),'padding:0 3px;font-size:12px;line-height:1.3;')
+        +cellTd(escH(it.brand),'padding:0 2px;font-size:12px;line-height:1.3;')
+        +cellTd(escH(it.model),`padding:0 2px;font-size:${mfs}px;line-height:1.3;`)
+        +cellTd(q||'','justify-content:center;font-size:12px;')
+        +cellTd(p?yen(p):'','justify-content:flex-end;padding:0 3px;font-size:12px;')
+        +cellTd(amt?yen(amt):'','justify-content:flex-end;padding:0 3px;font-size:12px;font-weight:bold;')
+        +cellTd(escH(it.note),'padding:0 2px;font-size:10px;line-height:1.2;')
+        +`</tr>`;
+    }
+    const thS=`border:1px solid #000;font-size:12px;font-weight:bold;text-align:center;height:${rowH}mm;`;
+    let h=`<div style="${container}">`;
+    h+=`<div style="text-align:center;font-size:30px;letter-spacing:12mm;margin-bottom:5mm;padding-left:12mm;">見　積　書</div>`;
+    h+=`<div style="text-align:right;font-size:13px;margin-bottom:3mm;">${fmtDate(date)}</div>`;
+    h+=`<div style="margin-bottom:2mm;"><span style="display:inline-block;border-bottom:1.5px solid #000;padding-bottom:1px;"><span style="display:inline-flex;justify-content:space-between;min-width:46mm;font-size:20px;font-weight:bold;">${[...escH(tN)].map(c=>`<span>${c===' '?'&nbsp;':c}</span>`).join('')}</span><span style="font-size:20px;font-weight:bold;"> 様</span></span></div>`;
+    h+=`<div style="font-size:13px;letter-spacing:2px;margin-bottom:3mm;">下　記　の　通　り　御　見　積　致　し　ま　す　。</div>`;
+    h+=`<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:3mm;">`;
+    h+=`<div><table style="font-size:13px;border-collapse:collapse;text-align:left;">`;
+    const lStyle=`padding:1.5px 0;width:20mm;`,jL=t=>`<span style="display:flex;justify-content:space-between;">${[...t].map(c=>`<span>${c}</span>`).join('')}</span>`;
+    h+=`<tr><td style="${lStyle}">${jL('納入期日')}</td><td style="padding:1.5px 2px;">：</td><td style="border-bottom:1px solid #000;width:34mm;padding:1.5px 2px;text-align:right;">${fmtDate(dD)}</td></tr>`;
+    h+=`<tr><td style="${lStyle}">${jL('納入場所')}</td><td style="padding:1.5px 2px;">：</td><td style="border-bottom:1px solid #000;width:34mm;padding:1.5px 2px;text-align:right;">${escH(dP)}</td></tr>`;
+    h+=`<tr><td style="${lStyle}">${jL('取引方法')}</td><td style="padding:1.5px 2px;">：</td><td style="border-bottom:1px solid #000;width:34mm;padding:1.5px 2px;text-align:right;">${escH(pM)}</td></tr>`;
+    h+=`</table></div>`;
+    h+=pub(false);
+    h+=`</div>`;
+    h+=`<div style="display:flex;align-items:flex-end;margin-bottom:2mm;"><div style="display:flex;align-items:baseline;border-bottom:1.5px solid #000;padding-bottom:1px;gap:2mm;"><span style="font-size:17px;font-weight:bold;white-space:nowrap;">合計金額 ￥</span><span style="font-size:22px;font-weight:bold;">${yen(total)}</span><span style="font-size:17px;font-weight:bold;">円也</span></div><div style="font-size:13px;margin-left:4mm;">（内消費税　${yen(tax)}　円）</div></div>`;
+    h+=`<div style="position:relative;width:174mm;margin-top:1mm;">`;
+    h+=`<table style="width:174mm;border-collapse:collapse;table-layout:fixed;"><colgroup><col style="width:8mm"><col style="width:41mm"><col style="width:20mm"><col style="width:28mm"><col style="width:9mm"><col style="width:18mm"><col style="width:22mm"><col style="width:28mm"></colgroup>`;
+    h+=`<tr>`+['No.','品　　名','銘柄','型　式','数量','単　価','金　額','備　考'].map(t=>`<th style="${thS}">${t}</th>`).join('')+`</tr>`;
+    h+=rows;
+    const tfs='border:1px solid #000;text-align:center;font-size:13px;',tn='border:1px solid #000;text-align:right;padding-right:3px;font-size:13px;';
+    h+=`<tr style="height:${rowH}mm;"><td colspan="6" style="${tfs}letter-spacing:8mm;padding-left:8mm;">小　計</td><td style="${tn}">${yen(sub)}</td><td style="border:1px solid #000;"></td></tr>`;
+    h+=`<tr style="height:${rowH}mm;"><td colspan="6" style="${tfs}letter-spacing:6mm;padding-left:6mm;">消　費　税</td><td style="${tn}">${yen(tax)}</td><td style="border:1px solid #000;"></td></tr>`;
+    h+=`<tr style="height:${rowH}mm;"><td colspan="6" style="${tfs}letter-spacing:8mm;padding-left:8mm;">合　計</td><td style="${tn}font-weight:bold;">${yen(total)}</td><td style="border:1px solid #000;"></td></tr>`;
+    h+=`</table>${diag(firstEmpty,20,174,rowH)}</div>`;
+    h+=`<div style="margin-top:2mm;font-size:13px;border:0.8px solid #000;padding:2px 5px;min-height:10mm;box-sizing:border-box;white-space:pre-wrap;word-break:break-all;line-height:1.6;"><span style="font-weight:bold;">備　考</span>${nt?'\n'+escH(nt):''}</div>`;
+    if(ex)h+=`<div style="margin-top:2mm;font-size:13px;">有効期限：${fmtDate(ex)}</div>`;
+    h+=`</div>`;
+    return h;
   }
 
-  // 末尾の余白は「最後の非空行＋5行」までに制限（余白削減）。全行空なら0..4の5行。
-  const lastUsed=(emptyStartIdx===-1)?(qItems.length-1):(emptyStartIdx-1);
-  const maxRow=Math.min(qItems.length-1,lastUsed+5);
-  let sub=0,rowsHTML='';
-  for(let i=0;i<=maxRow;i++){
-    const it=qItems[i];
-    const qty=Number(it.qty)||0,price=Number(it.price)||0,amt=qty*price;
-    sub+=amt;
-    const isEmptyRow=(emptyStartIdx!==-1&&i>=emptyStartIdx);
-    const isFirstEmpty=(i===emptyStartIdx);
-    const ch=isEmptyRow
-      ?`height:${rowH}mm;overflow:hidden;box-sizing:border-box;`
-      :`min-height:${rowH}mm;box-sizing:border-box;`;
-    const nameDiv=isFirstEmpty
-      ?`<div style="${ch}padding:0 3px;font-size:9px;display:flex;align-items:center;justify-content:center;color:#888;letter-spacing:3px;">＊　以下余白　＊</div>`
-      :(isEmptyRow
-        ?`<div style="${ch}"></div>`
-        :`<div style="${ch}padding:0 3px;font-size:9.5px;white-space:pre-wrap;word-break:break-all;line-height:1.4;overflow:hidden;">${escH(it.name)}</div>`);
-    rowsHTML+=`<tr>`
-      +`<td style="border:1px solid #000;padding:0;"><div style="${ch}display:flex;align-items:center;justify-content:center;font-size:9px;">${isEmptyRow?'':i+1}</div></td>`
-      +`<td style="border:1px solid #000;padding:0;">${nameDiv}</td>`
-      +`<td style="border:1px solid #000;padding:0;"><div style="${ch}padding:0 2px;font-size:9px;white-space:pre-wrap;word-break:break-all;line-height:1.4;overflow:hidden;">${isEmptyRow?'':escH(it.brand)}</div></td>`
-      +`<td style="border:1px solid #000;padding:0;"><div style="${ch}padding:0 2px;font-size:${isEmptyRow?'9':(it.model||'').length>14?'7':(it.model||'').length>9?'8':'9'}px;white-space:pre-wrap;word-break:break-all;line-height:1.3;overflow:hidden;">${isEmptyRow?'':escH(it.model)}</div></td>`
-      +`<td style="border:1px solid #000;padding:0;"><div style="${ch}padding:0 1px;font-size:9px;display:flex;align-items:center;justify-content:center;">${isEmptyRow?'':(qty||'')}</div></td>`
-      +`<td style="border:1px solid #000;padding:0;"><div style="${ch}padding:0 3px;font-size:9px;display:flex;align-items:center;justify-content:flex-end;">${isEmptyRow?'':(price?price.toLocaleString():'')}</div></td>`
-      +`<td style="border:1px solid #000;padding:0;"><div style="${ch}padding:0 3px;font-size:9px;display:flex;align-items:center;justify-content:flex-end;${amt?'font-weight:bold;':''}">${isEmptyRow?'':(amt?amt.toLocaleString():'')}</div></td>`
-      +`<td style="border:1px solid #000;padding:0;"><div style="${ch}padding:1px 2px;font-size:7.5px;word-break:break-all;white-space:pre-wrap;line-height:1.25;overflow:hidden;">${isEmptyRow?'':escH(it.note)}</div></td>`
+  // ===== 請求書 inv / 納品書 deliv =====
+  const isInv=(dt==='inv');
+  const title=isInv?'請　求　書':'納　品　書';
+  const topLabel=isInv?'請求日':'納品日';
+  const topDate=isInv?date:(dD||date);
+  const greet2=isInv?'下記のとおり御請求申し上げます。':'下記のとおり納品いたしました。';
+  let firstEmptyAll=-1;
+  for(let i=0;i<qItems.length;i++){const it=qItems[i];const e=!it.name&&!it.brand&&!it.model&&!it.qty&&!it.price&&!it.note;if(e&&firstEmptyAll===-1)firstEmptyAll=i;else if(!e)firstEmptyAll=-1;}
+  const itemCount=(firstEmptyAll<0)?qItems.length:firstEmptyAll;
+  const totalRows=Math.max(15,itemCount);
+  const firstEmpty=(itemCount<totalRows)?itemCount:-1;
+  let rows='';
+  for(let i=0;i<totalRows;i++){
+    const it=qItems[i]||{};const show=i<itemCount;const q=Number(it.qty)||0,p=Number(it.price)||0,amt=q*p;
+    const nm=show?[it.name,(it.brand?'【'+it.brand+'】':''),it.model].filter(Boolean).join(' '):'';
+    rows+=`<tr>`
+      +cellTd(`${i+1}`,'justify-content:center;font-size:12px;')
+      +cellTd('','justify-content:center;font-size:12px;')
+      +cellTd(escH(nm),'padding:0 3px;font-size:12px;line-height:1.3;')
+      +cellTd(show?'10%':'','justify-content:center;font-size:12px;')
+      +cellTd(show&&p?yen(p):'','justify-content:flex-end;padding:0 3px;font-size:12px;')
+      +cellTd(show&&q?q:'','justify-content:center;font-size:12px;')
+      +cellTd(show&&amt?yen(amt):'','justify-content:flex-end;padding:0 3px;font-size:12px;font-weight:bold;')
+      +cellTd(escH(show?(it.note||''):''),'padding:0 2px;font-size:10px;line-height:1.2;')
       +`</tr>`;
   }
-  const tax=Math.floor(sub*.1),total=sub+tax;
-
-    const thS=`border:1px solid #000;font-size:9px;font-weight:bold;text-align:center;height:${rowH}mm;`;
-
-  let h=`<div style="width:210mm;min-height:296mm;padding:10mm 18mm;background:#fff;font-family:'MS Mincho',serif;color:#000;box-sizing:border-box;font-weight:${estFontWeight||400};">`;
-
-  h+=`<div style="text-align:center;font-size:22px;letter-spacing:13mm;margin-bottom:6mm;padding-left:13mm;">${dtc.title}</div>`;
-  h+=`<div style="text-align:right;font-size:10px;margin-bottom:3mm;">${fmtDate(date)}</div>`;
-
-  h+=`<div style="margin-bottom:2mm;">`;
-  h+=`<div style="display:inline-block;border-bottom:1.5px solid #000;padding-bottom:1px;vertical-align:bottom;">`;
-  h+=`<span style="display:inline-flex;justify-content:space-between;min-width:40mm;font-size:16px;font-weight:bold;vertical-align:bottom;">`
-    +[...escH(tN)].map(c=>`<span>${c===' '?'&nbsp;':c}</span>`).join('')
-    +`</span>`;
-  h+=`<span style="font-size:16px;font-weight:bold;"> 様</span>`;
-  h+=`</div></div>`;
-  h+=`<div style="font-size:11px;letter-spacing:2px;margin-bottom:3mm;">${dtc.lead}</div>`;
-
+  const thS=`border:1px solid #000;font-size:12px;font-weight:bold;text-align:center;height:${rowH}mm;`;
+  let h=`<div style="${container}">`;
+  h+=`<div style="text-align:right;font-size:13px;margin-bottom:2mm;">${topLabel}　${fmtDate(topDate)}</div>`;
+  h+=`<div style="text-align:center;font-size:30px;letter-spacing:12mm;margin-bottom:5mm;padding-left:12mm;">${title}</div>`;
   h+=`<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:3mm;">`;
-  h+=`<div><table style="font-size:10px;border-collapse:collapse;text-align:left;">`;
-  const lStyle=`padding:1.5px 0;width:15mm;`;
-  const jL=(t)=>`<span style="display:flex;justify-content:space-between;">${[...t].map(c=>`<span>${c}</span>`).join('')}</span>`;
-  h+=`<tr><td style="${lStyle}">${jL('納入期日')}</td><td style="padding:1.5px 2px;">：</td><td style="border-bottom:1px solid #000;width:28mm;padding:1.5px 2px;text-align:right;">${fmtDate(dD)}</td></tr>`;
-  h+=`<tr><td style="${lStyle}">${jL('納入場所')}</td><td style="padding:1.5px 2px;">：</td><td style="border-bottom:1px solid #000;width:28mm;padding:1.5px 2px;text-align:right;">${escH(dP)}</td></tr>`;
-  h+=`<tr><td style="${lStyle}">${jL('取引方法')}</td><td style="padding:1.5px 2px;">：</td><td style="border-bottom:1px solid #000;width:28mm;padding:1.5px 2px;text-align:right;">${escH(pM)}</td></tr>`;
-  h+=`</table></div>`;
-
-  h+=`<div style="font-size:10px;line-height:1.7;width:56mm;overflow:hidden;">`;
-  h+=`<div style="display:flex;justify-content:space-between;">${[...'鹿児島県曽於市大隅町岩川5591番地'].map(c=>`<span>${c}</span>`).join('')}</div>`;
-  h+=`<div style="display:flex;justify-content:space-between;">${[...'そお鹿児島農業協同組合'].map(c=>`<span>${c}</span>`).join('')}</div>`;
-  h+=`<div style="display:flex;justify-content:space-between;"><span>代表理事組合長</span><span>森　岡　雄　次</span></div>`;
-  h+=`<div style="text-align:right;">財部農機センター</div>`;
+  h+=`<div style="width:95mm;"><div style="border-bottom:1.5px solid #000;display:inline-block;padding-bottom:1px;margin-bottom:3mm;"><span style="font-size:20px;font-weight:bold;">${escH(tN)}</span><span style="font-size:20px;font-weight:bold;"> 様</span></div><div style="font-size:13px;line-height:1.9;">毎度ご利用頂き有難うございます。<br>${greet2}</div></div>`;
+  h+=pub(true);
   h+=`</div>`;
+  h+=`<div style="display:inline-block;border-bottom:1.5px solid #000;padding-bottom:1px;margin-bottom:3mm;"><span style="font-size:17px;font-weight:bold;">${sj?escH(sj)+'　':''}合計金額 </span><span style="font-size:22px;font-weight:bold;">${yen(total)}</span><span style="font-size:17px;font-weight:bold;"> 円（税込）</span></div>`;
+  h+=`<div style="position:relative;width:174mm;">`;
+  h+=`<table style="width:174mm;border-collapse:collapse;table-layout:fixed;"><colgroup><col style="width:8mm"><col style="width:16mm"><col style="width:56mm"><col style="width:12mm"><col style="width:24mm"><col style="width:12mm"><col style="width:26mm"><col style="width:20mm"></colgroup>`;
+  h+=`<tr>`+['No.','月　日','品　　名','税率','単　価','数量','金　額','摘　要'].map(t=>`<th style="${thS}">${t}</th>`).join('')+`</tr>`;
+  h+=rows;
+  h+=`</table>${diag(firstEmpty,totalRows,174,rowH)}</div>`;
+  h+=`<div style="font-size:10px;margin-top:1mm;margin-bottom:2mm;">※は軽減税率対象品目</div>`;
+  // 税率ごとの内訳（10%以外は0円）
+  const bt='border:1px solid #000;font-size:12px;padding:2px 5px;',btr='border:1px solid #000;font-size:12px;padding:2px 5px;text-align:right;';
+  h+=`<div style="display:flex;gap:4mm;margin-bottom:3mm;">`;
+  h+=`<table style="border-collapse:collapse;"><tr><td style="${bt}">合計（税抜）</td><td style="${btr}">${yen(sub)}</td></tr><tr><td style="${bt}">10%対象</td><td style="${btr}">${yen(sub)}</td></tr><tr><td style="${bt}">8%対象</td><td style="${btr}">0</td></tr><tr><td style="${bt}">軽減8%対象</td><td style="${btr}">0</td></tr><tr><td style="${bt}">税対象外</td><td style="${btr}">0</td></tr></table>`;
+  h+=`<table style="border-collapse:collapse;"><tr><td style="${bt}">消費税額計</td><td style="${btr}">${yen(tax)}</td></tr><tr><td style="${bt}">消費税（10%）</td><td style="${btr}">${yen(tax)}</td></tr><tr><td style="${bt}">消費税（8%）</td><td style="${btr}">0</td></tr><tr><td style="${bt}">消費税（軽減8%）</td><td style="${btr}">0</td></tr><tr><td style="${bt}">消費税（対象外）</td><td style="${btr}">0</td></tr></table>`;
   h+=`</div>`;
-
-  h+=`<div style="display:flex;align-items:flex-end;margin-bottom:2mm;">`;
-  h+=`<div style="display:flex;align-items:baseline;border-bottom:1.5px solid #000;padding-bottom:1px;gap:2mm;">`;
-  h+=`<span style="font-size:14px;font-weight:bold;white-space:nowrap;">${dtc.totalLabel}</span>`;
-  h+=`<span style="font-size:17px;font-weight:bold;">${total.toLocaleString()}</span>`;
-  h+=`<span style="font-size:14px;font-weight:bold;">円也</span>`;
-  h+=`</div>`;
-  h+=`<div style="font-size:10px;margin-left:4mm;">（内消費税　${tax.toLocaleString()}　円）</div>`;
-  h+=`</div>`;
-
-  // ★ 品目テーブル（SVGをtop:0で重ねて絶対mm座標で斜線）
-  h+=`<div style="position:relative;width:174mm;margin-top:2mm;">`;
-  h+=`<table style="width:174mm;border-collapse:collapse;table-layout:fixed;">`;
-  h+=`<colgroup>`;
-  h+=`<col style="width:8mm"><col style="width:41mm"><col style="width:20mm">`;
-  h+=`<col style="width:28mm"><col style="width:5mm"><col style="width:18mm">`;
-  h+=`<col style="width:22mm"><col style="width:32mm">`;
-  h+=`</colgroup>`;
-  h+=`<tr>`;
-  ['No.','品　　名','銘柄','型　式','数量','単　価','金　額','備　考'].forEach(t=>{h+=`<th style="${thS}">${t}</th>`;});
-  h+=`</tr>`;
-  h+=rowsHTML;
-  const rH=`height:${rowH}mm;`;
-  h+=`<tr style="${rH}"><td colspan="6" style="border:1px solid #000;text-align:center;font-size:10px;letter-spacing:8mm;padding-left:8mm;">小　計</td><td style="border:1px solid #000;text-align:right;padding-right:3px;font-size:10px;">${sub.toLocaleString()}</td><td style="border:1px solid #000;"></td></tr>`;
-  h+=`<tr style="${rH}"><td colspan="6" style="border:1px solid #000;text-align:center;font-size:10px;letter-spacing:6mm;padding-left:6mm;">消　費　税</td><td style="border:1px solid #000;text-align:right;padding-right:3px;font-size:10px;">${tax.toLocaleString()}</td><td style="border:1px solid #000;"></td></tr>`;
-  h+=`<tr style="${rH}"><td colspan="6" style="border:1px solid #000;text-align:center;font-size:10px;letter-spacing:8mm;padding-left:8mm;">合　計</td><td style="border:1px solid #000;text-align:right;padding-right:3px;font-size:10px;font-weight:bold;">${total.toLocaleString()}</td><td style="border:1px solid #000;"></td></tr>`;
-  h+=`</table></div>`;
-
-  h+=`<div style="margin-top:2mm;font-size:10px;border:0.8px solid #000;padding:2px 5px;min-height:10mm;box-sizing:border-box;white-space:pre-wrap;word-break:break-all;line-height:1.6;">`;
-  h+=`<span style="font-weight:bold;">備　考</span>`;
-  if(nt)h+=`\n${escH(nt)}`;
-  h+=`</div>`;
-
-  if(dtc.showExp&&ex)h+=`<div style="margin-top:2mm;font-size:10px;">有効期限：${fmtDate(ex)}</div>`;
-
+  if(isInv){
+    h+=`<div style="display:flex;gap:4mm;align-items:stretch;margin-bottom:3mm;">`;
+    h+=`<div style="border:1px solid #000;font-size:12px;padding:4px 7px;line-height:1.8;flex:1;"><b>【振込先】</b>　金融機関：鹿児島銀行／本支店名：財部支店／口座種別：普通／口座番号：910018<br>口座名義：${ORG}　代表理事組合長　${CHIEF}</div>`;
+    h+=`<div style="border:1px solid #000;font-size:12px;padding:4px 7px;display:flex;align-items:center;width:52mm;">＊なお、振込手数料につきましては、御社にてご負担をお願い致します。</div>`;
+    h+=`</div>`;
+  }
+  if(nt)h+=`<div style="margin-top:1mm;font-size:13px;border:0.8px solid #000;padding:2px 5px;min-height:9mm;box-sizing:border-box;white-space:pre-wrap;word-break:break-all;line-height:1.6;"><span style="font-weight:bold;">備　考</span>\n${escH(nt)}</div>`;
   h+=`</div>`;
   return h;
 }
@@ -3467,7 +3488,7 @@ function _digestMachine(m,mk,md){return (typeof buildMachineStr==='function')?bu
 // 本日〜7日先の修理/実演/製品/部品の締切・予定を収集。完了系ステータスは除外。
 function collectDigest(){
   const today=_digestToday(),end=_digestAddDays(today,7);
-  const done={repair:['請求済','完了(未請求)','完了','請求済み'],demo:['実施済','成約'],product:['完了','請求済','請求済み','納品(納車)済'],part:['納品済','完了','請求済','請求済み']};
+  const done={repair:['請求済','完了(未請求)','完了','請求済み','修理キャンセル'],demo:['実施済','成約'],product:['完了','請求済','請求済み','納品(納車)済'],part:['納品済','完了','請求済','請求済み']};
   const items=[];
   const add=(type,color,icon,tab,date,title,sub,status)=>{const d=String(date||'').slice(0,10);if(!d)return;items.push({type,color,icon,tab,date:d,title:String(title||'').trim()||'（無題）',sub:sub||'',status:status||''});};
   (DB.repairs||[]).forEach(r=>{if(done.repair.includes(r.status))return;add('repair','#e74c3c','🔧',2,r.dueDate,(r.customerName||'')+' '+_digestMachine(r.machine,r.maker,r.model),r.issue||'',r.status);});
