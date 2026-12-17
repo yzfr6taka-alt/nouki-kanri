@@ -954,30 +954,32 @@ function dedupeData(){
 function loadSeedData(){if(!confirm('サンプルデータを読み込みます。\n現在のデータは上書きされます。\n本当によろしいですか？'))return;saveEmergencyBackup();DB.repairs=SCREENSHOT_REPAIRS;DB.demos=SCREENSHOT_DEMOS;DB.parts=SCREENSHOT_PARTS;DB.products=SCREENSHOT_PRODUCTS;DB.customers=SCREENSHOT_CUSTOMERS;DB.quotes=SCREENSHOT_QUOTES;DB.used=[];DB.lastModified=new Date().toISOString();saveDB();renderAll();closeBackupModal();showSyncBar('✅ サンプルデータを読み込みました','ok');}
 
 /* ========== 出力関数 ========== */
-function getStyles(){return '*{box-sizing:border-box;margin:0;padding:0;}body{font-family:"MS Mincho","Hiragino Mincho Pro",serif;}@page{size:A4 portrait;margin:0;}@media print{html,body{width:210mm;}body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}}';}
+function getStyles(){return '*{box-sizing:border-box;margin:0;padding:0;}body{font-family:"MS Mincho","Hiragino Mincho Pro",serif;}@page{size:A4;margin:0;}html,body{margin:0;padding:0;}@media print{html,body{width:210mm;height:296mm;overflow:hidden;}body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}}';}
 
 function autoResize(el){el.style.height='auto';el.style.height=el.scrollHeight+'px';}
 async function generatePDFBlob(){
-  /* 独立iframeで白背景描画（ダークモード干渉・黒バグ両方回避） */
-  const fullHTML=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style>*{box-sizing:border-box;margin:0;padding:0;}body{background:#fff;}</style></head><body>${buildEstHTML()}</body></html>`;
+  /* 独立iframeで白背景描画（ダークモード干渉・黒バグ両方回避）。A4 1ページだけ作る（addPageしない） */
+  const fullHTML=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style>*{box-sizing:border-box;margin:0;padding:0;}html,body{margin:0;padding:0;background:#fff;}</style></head><body>${buildEstHTML()}</body></html>`;
   return new Promise((resolve,reject)=>{
     const fr=document.createElement('iframe');
-    fr.style.cssText='position:fixed;left:-4000px;top:0;width:794px;height:300px;border:none;opacity:0;pointer-events:none;';
+    fr.style.cssText='position:fixed;left:-4000px;top:0;width:794px;height:1123px;border:none;opacity:0;pointer-events:none;';
     document.body.appendChild(fr);
     const cleanup=()=>{try{document.body.removeChild(fr);}catch(e){}};
     fr.addEventListener('load',async()=>{
       try{
-        const bd=fr.contentDocument.body;
-        fr.style.height=Math.max(bd.scrollHeight,500)+'px';
+        const bd=fr.contentDocument.body,root=bd.firstElementChild||bd;
+        /* 中身が枠(296mm)を超えるときだけ、切らずに全体を描いて後で1ページに縮小 */
+        if(root!==bd&&root.scrollHeight>root.clientHeight+2){root.style.height='auto';root.style.overflow='visible';}
+        fr.style.height=Math.max(root.scrollHeight,bd.scrollHeight,500)+'px';
         await new Promise(r=>setTimeout(r,800));
-        const canvas=await html2canvas(bd,{scale:2,useCORS:true,allowTaint:true,foreignObjectRendering:false,logging:false,backgroundColor:'#ffffff',width:794,windowWidth:794,scrollX:0,scrollY:0});
+        const canvas=await html2canvas(root,{scale:2,useCORS:true,allowTaint:true,foreignObjectRendering:false,logging:false,backgroundColor:'#ffffff',windowWidth:794,scrollX:0,scrollY:0});
         const{jsPDF}=window.jspdf;
         const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
         const imgData=canvas.toDataURL('image/jpeg',0.95);
         const pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
-        const ih=(canvas.height*pw)/canvas.width;
-        if(ih<=ph){pdf.addImage(imgData,'JPEG',0,0,pw,ih);}
-        else{let y=0;while(y<ih){if(y>0)pdf.addPage();pdf.addImage(imgData,'JPEG',0,-y,pw,ih);y+=ph;}}
+        let iw=pw,ih=(canvas.height*pw)/canvas.width,x=0;
+        if(ih>ph){iw=(canvas.width*ph)/canvas.height;ih=ph;x=(pw-iw)/2;} /* A4より縦長→1ページに収まるよう縮小 */
+        pdf.addImage(imgData,'JPEG',x,0,iw,ih);
         resolve(pdf.output('blob'));
       }catch(e){reject(e);}finally{cleanup();}
     },{once:true});
@@ -1008,7 +1010,7 @@ async function pdfDoc(){
 }
 function saveHTML(){
   const tN=(document.getElementById('toName')?.value||'').trim();const sv=(document.getElementById('subject')?.value||'').trim();const ed=(document.getElementById('estDate')?.value||'').replace(/-/g,'');
-  const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style>${getStyles()}</style></head><body>${buildEstHTML()}</body></html>`;
+  const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style>${getStyles()}</style>${_docFitScript()}</head><body>${buildEstHTML()}</body></html>`;
   const blob=new Blob([html],{type:'text/html;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');
   a.download=`${docTypeLabel()}_${tN?tN+'_':''}${sv?sv+'_':''}${ed||new Date().toISOString().slice(0,10)}.html`;a.href=url;document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(()=>URL.revokeObjectURL(url),3000);
 }
@@ -1292,7 +1294,7 @@ async function printDoc(){
     if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
       await navigator.share({title:pdfName,files:[file]});
     }else{
-      const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style>${getStyles()}</style></head><body>${buildEstHTML()}</body></html>`;
+      const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style>${getStyles()}</style>${_docFitScript()}</head><body>${buildEstHTML()}</body></html>`;
       const win=window.open('','_blank');
       if(win){win.document.write(html);win.document.close();setTimeout(()=>{try{win.focus();win.print();}catch(e){win.close();usePrintFrame(html);}},800);}else{usePrintFrame(html);}
     }
@@ -3337,7 +3339,7 @@ function buildEstHTML(){
   let sub=0;for(let i=0;i<qItems.length;i++){const q=Number(qItems[i].qty)||0,p=Number(qItems[i].price)||0;sub+=q*p;}
   const tax=Math.floor(sub*.1),total=sub+tax;
   const yen=n=>Number(n||0).toLocaleString();
-  const container=`width:210mm;min-height:296mm;padding:10mm 14mm;background:#fff;font-family:'MS Mincho',serif;color:#000;box-sizing:border-box;font-weight:${fw};`;
+  const container=`width:210mm;height:296mm;overflow:hidden;page-break-after:avoid;break-after:avoid;padding:10mm 14mm;background:#fff;font-family:'MS Mincho',serif;color:#000;box-sizing:border-box;font-weight:${fw};`;
   // 空行の斜線：範囲＝最初の空行の上端〜最終行の下端 × No.列の右隣の列の左端〜表の右端。
   // 範囲の(1,0)→(0,1)の1本を、マスごとに通過部分だけSVGで描く（No.列・空行なしは描かない）
   const mkSeg=(widths,firstEmpty,totalRows)=>{
@@ -3482,7 +3484,7 @@ function updateFontWeight(v){
   const m=fwMap[v]||fwMap[1];
   estFontWeight=m.w;
   document.getElementById('fontWeightLabel').textContent=m.l;
-  document.getElementById('preview-inner').innerHTML=buildEstHTML();
+  document.getElementById('preview-inner').innerHTML=buildEstHTML();try{_fitDocRoot(document.getElementById('preview-inner').firstElementChild);}catch(e){}
 }
 function docTypeLabel(){return{est:'見積書',inv:'請求書',deliv:'納品書'}[currentDocType]||'見積書';}
 function setDocType(t){
@@ -3490,7 +3492,7 @@ function setDocType(t){
   ['est','inv','deliv'].forEach(k=>{const b=document.getElementById('dt_'+k);if(b)b.classList.toggle('active',k===t);});
   const titles={est:'見積書プレビュー',inv:'請求書プレビュー',deliv:'納品書プレビュー'};
   const pt=document.getElementById('previewTitle');if(pt)pt.textContent=titles[t]||titles.est;
-  document.getElementById('preview-inner').innerHTML=buildEstHTML();
+  document.getElementById('preview-inner').innerHTML=buildEstHTML();try{_fitDocRoot(document.getElementById('preview-inner').firstElementChild);}catch(e){}
 }
 function showPreview(){currentDocType='est';document.getElementById('preview-modal').style.display='block';setDocType('est');}
 function closePreview(){document.getElementById('preview-modal').style.display='none';}
@@ -4718,5 +4720,18 @@ if('serviceWorker' in navigator){
 })();
 </script>
 <!-- ===== IndexedDBストレージ＋保管庫 ここまで ===== -->
+<script>
+/* ===== 帳票 1ページ化：印刷・HTML保存用（中身が枠を超えたときだけ縮小して A4 1枚に収める） ===== */
+function _fitDocRoot(r){
+  /* 帳票枠(296mm固定)から中身がはみ出したときだけ、縮小して枠内に収める */
+  if(!r||r.scrollHeight<=r.clientHeight+2)return false;
+  var h0=r.clientHeight;r.style.height="auto";r.style.overflow="visible";var h=r.scrollHeight;
+  if(h>0){var k=h0/h*0.985;r.style.zoom=k;r.style.margin="0 auto";r.style.height=(h0/k)+"px";r.style.overflow="hidden";}
+  return true;
+}
+function _docFitScript(){
+  return '<script>'+_fitDocRoot.toString()+'document.addEventListener("DOMContentLoaded",function(){_fitDocRoot(document.body&&document.body.firstElementChild);});<\/script>';
+}
+</script>
 </body>
 </html>
