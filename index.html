@@ -3338,11 +3338,21 @@ function buildEstHTML(){
   const tax=Math.floor(sub*.1),total=sub+tax;
   const yen=n=>Number(n||0).toLocaleString();
   const container=`width:210mm;min-height:296mm;padding:10mm 14mm;background:#fff;font-family:'MS Mincho',serif;color:#000;box-sizing:border-box;font-weight:${fw};`;
-  // 空行に斜線（最初の空行の右上→最終行の左下）。空行が無ければ引かない
-  const diag=(firstEmpty,totalRows,Wmm,headerMm)=>{
-    if(firstEmpty<0||firstEmpty>=totalRows)return '';
-    const bodyH=totalRows*rowH,y1=firstEmpty*rowH;
-    return `<svg style="position:absolute;top:${headerMm}mm;left:0;width:${Wmm}mm;height:${bodyH}mm;pointer-events:none;" viewBox="0 0 ${Wmm} ${bodyH}" preserveAspectRatio="none"><line x1="${Wmm}" y1="${y1}" x2="0" y2="${bodyH}" stroke="#000" stroke-width="0.3"/></svg>`;
+  // 空行の斜線：範囲＝最初の空行の上端〜最終行の下端 × No.列の右隣の列の左端〜表の右端。
+  // 範囲の(1,0)→(0,1)の1本を、マスごとに通過部分だけSVGで描く（No.列・空行なしは描かない）
+  const mkSeg=(widths,firstEmpty,totalRows)=>{
+    const n=totalRows-firstEmpty;
+    if(firstEmpty<0||n<=0)return()=>'';
+    const W=widths.slice(1).reduce((a,b)=>a+b,0),cum=[0];
+    for(let c=1;c<widths.length;c++)cum.push(cum[cum.length-1]+widths[c]);
+    return(ci,ri)=>{
+      if(ci<1||ri<firstEmpty)return '';
+      const xa=cum[ci-1]/W,xb=cum[ci]/W,k=ri-firstEmpty,ya=k/n,yb=(k+1)/n;
+      const x0=Math.max(xa,1-yb),x1=Math.min(xb,1-ya);
+      if(!(x1-x0>1e-9))return '';
+      const u=x=>((x-xa)/(xb-xa)*100).toFixed(3),v=x=>(((1-x)-ya)/(yb-ya)*100).toFixed(3);
+      return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:-0.5px;width:calc(100% + 1px);height:calc(100% + 1px);pointer-events:none;overflow:visible;"><line x1="${u(x0)}" y1="${v(x0)}" x2="${u(x1)}" y2="${v(x1)}" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>`;
+    };
   };
   // 発行元（full=TEL・登録番号つき）
   const pub=full=>{
@@ -3354,25 +3364,26 @@ function buildEstHTML(){
     if(full){s+=`<div style="text-align:right;">TEL：0986-72-2601</div><div style="text-align:right;">登録番号：T9-3400-0500-7304</div>`;}
     s+=`</div>`;return s;
   };
-  const cellTd=(inner,extra)=>`<td style="border:1px solid #000;padding:0;"><div style="height:${rowH}mm;display:flex;align-items:center;overflow:hidden;${extra||''}">${inner}</div></td>`;
+  const cellTd=(inner,extra,svg)=>`<td style="border:1px solid #000;padding:0;position:relative;"><div style="height:${rowH}mm;display:flex;align-items:center;overflow:hidden;${extra||''}">${inner}</div>${svg||''}</td>`;
 
   if(dt==='est'){
     // 常に20行。行番号1〜20を全行表示。末尾の空行帯に斜線
     let firstEmpty=-1;
     for(let i=0;i<20;i++){const it=qItems[i]||{};const e=!it.name&&!it.brand&&!it.model&&!it.qty&&!it.price&&!it.note;if(e&&firstEmpty===-1)firstEmpty=i;else if(!e)firstEmpty=-1;}
     let rows='';
+    const seg=mkSeg([8,41,20,28,9,18,22,28],firstEmpty,20);
     for(let i=0;i<20;i++){
       const it=qItems[i]||{};const q=Number(it.qty)||0,p=Number(it.price)||0,amt=q*p;
       const ml=(it.model||'').length,mfs=ml>14?10:ml>9?11:12;
       rows+=`<tr>`
         +cellTd(`${i+1}`,'justify-content:center;font-size:12px;')
-        +cellTd(escH(it.name),'padding:0 3px;font-size:12px;line-height:1.3;')
-        +cellTd(escH(it.brand),'padding:0 2px;font-size:12px;line-height:1.3;')
-        +cellTd(escH(it.model),`padding:0 2px;font-size:${mfs}px;line-height:1.3;`)
-        +cellTd(q||'','justify-content:center;font-size:12px;')
-        +cellTd(p?yen(p):'','justify-content:flex-end;padding:0 3px;font-size:12px;')
-        +cellTd(amt?yen(amt):'','justify-content:flex-end;padding:0 3px;font-size:12px;font-weight:bold;')
-        +cellTd(escH(it.note),'padding:0 2px;font-size:10px;line-height:1.2;')
+        +cellTd(escH(it.name),'padding:0 3px;font-size:12px;line-height:1.3;',seg(1,i))
+        +cellTd(escH(it.brand),'padding:0 2px;font-size:12px;line-height:1.3;',seg(2,i))
+        +cellTd(escH(it.model),`padding:0 2px;font-size:${mfs}px;line-height:1.3;`,seg(3,i))
+        +cellTd(q||'','justify-content:center;font-size:12px;',seg(4,i))
+        +cellTd(p?yen(p):'','justify-content:flex-end;padding:0 3px;font-size:12px;',seg(5,i))
+        +cellTd(amt?yen(amt):'','justify-content:flex-end;padding:0 3px;font-size:12px;font-weight:bold;',seg(6,i))
+        +cellTd(escH(it.note),'padding:0 2px;font-size:10px;line-height:1.2;',seg(7,i))
         +`</tr>`;
     }
     const thS=`border:1px solid #000;font-size:12px;font-weight:bold;text-align:center;height:${rowH}mm;`;
@@ -3399,7 +3410,7 @@ function buildEstHTML(){
     h+=`<tr style="height:${rowH}mm;"><td colspan="6" style="${tfs}letter-spacing:8mm;padding-left:8mm;">小　計</td><td style="${tn}">${yen(sub)}</td><td style="border:1px solid #000;"></td></tr>`;
     h+=`<tr style="height:${rowH}mm;"><td colspan="6" style="${tfs}letter-spacing:6mm;padding-left:6mm;">消　費　税</td><td style="${tn}">${yen(tax)}</td><td style="border:1px solid #000;"></td></tr>`;
     h+=`<tr style="height:${rowH}mm;"><td colspan="6" style="${tfs}letter-spacing:8mm;padding-left:8mm;">合　計</td><td style="${tn}font-weight:bold;">${yen(total)}</td><td style="border:1px solid #000;"></td></tr>`;
-    h+=`</table>${diag(firstEmpty,20,174,rowH)}</div>`;
+    h+=`</table></div>`;
     h+=`<div style="margin-top:2mm;font-size:13px;border:0.8px solid #000;padding:2px 5px;min-height:10mm;box-sizing:border-box;white-space:pre-wrap;word-break:break-all;line-height:1.6;"><span style="font-weight:bold;">備　考</span>${nt?'\n'+escH(nt):''}</div>`;
     if(ex)h+=`<div style="margin-top:2mm;font-size:13px;">有効期限：${fmtDate(ex)}</div>`;
     h+=`</div>`;
@@ -3418,18 +3429,19 @@ function buildEstHTML(){
   const totalRows=Math.max(15,itemCount);
   const firstEmpty=(itemCount<totalRows)?itemCount:-1;
   let rows='';
+  const seg=mkSeg([8,16,56,12,24,12,26,20],firstEmpty,totalRows);
   for(let i=0;i<totalRows;i++){
     const it=qItems[i]||{};const show=i<itemCount;const q=Number(it.qty)||0,p=Number(it.price)||0,amt=q*p;
     const nm=show?[it.name,(it.brand?'【'+it.brand+'】':''),it.model].filter(Boolean).join(' '):'';
     rows+=`<tr>`
       +cellTd(`${i+1}`,'justify-content:center;font-size:12px;')
-      +cellTd('','justify-content:center;font-size:12px;')
-      +cellTd(escH(nm),'padding:0 3px;font-size:12px;line-height:1.3;')
-      +cellTd(show?'10%':'','justify-content:center;font-size:12px;')
-      +cellTd(show&&p?yen(p):'','justify-content:flex-end;padding:0 3px;font-size:12px;')
-      +cellTd(show&&q?q:'','justify-content:center;font-size:12px;')
-      +cellTd(show&&amt?yen(amt):'','justify-content:flex-end;padding:0 3px;font-size:12px;font-weight:bold;')
-      +cellTd(escH(show?(it.note||''):''),'padding:0 2px;font-size:10px;line-height:1.2;')
+      +cellTd('','justify-content:center;font-size:12px;',seg(1,i))
+      +cellTd(escH(nm),'padding:0 3px;font-size:12px;line-height:1.3;',seg(2,i))
+      +cellTd(show?'10%':'','justify-content:center;font-size:12px;',seg(3,i))
+      +cellTd(show&&p?yen(p):'','justify-content:flex-end;padding:0 3px;font-size:12px;',seg(4,i))
+      +cellTd(show&&q?q:'','justify-content:center;font-size:12px;',seg(5,i))
+      +cellTd(show&&amt?yen(amt):'','justify-content:flex-end;padding:0 3px;font-size:12px;font-weight:bold;',seg(6,i))
+      +cellTd(escH(show?(it.note||''):''),'padding:0 2px;font-size:10px;line-height:1.2;',seg(7,i))
       +`</tr>`;
   }
   const thS=`border:1px solid #000;font-size:12px;font-weight:bold;text-align:center;height:${rowH}mm;`;
@@ -3445,7 +3457,7 @@ function buildEstHTML(){
   h+=`<table style="width:174mm;border-collapse:collapse;table-layout:fixed;"><colgroup><col style="width:8mm"><col style="width:16mm"><col style="width:56mm"><col style="width:12mm"><col style="width:24mm"><col style="width:12mm"><col style="width:26mm"><col style="width:20mm"></colgroup>`;
   h+=`<tr>`+['No.','月　日','品　　名','税率','単　価','数量','金　額','摘　要'].map(t=>`<th style="${thS}">${t}</th>`).join('')+`</tr>`;
   h+=rows;
-  h+=`</table>${diag(firstEmpty,totalRows,174,rowH)}</div>`;
+  h+=`</table></div>`;
   h+=`<div style="font-size:10px;margin-top:1mm;margin-bottom:2mm;">※は軽減税率対象品目</div>`;
   // 税率ごとの内訳（10%以外は0円）
   const bt='border:1px solid #000;font-size:12px;padding:2px 5px;',btr='border:1px solid #000;font-size:12px;padding:2px 5px;text-align:right;';
